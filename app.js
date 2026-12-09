@@ -17,7 +17,7 @@ const fmtNum = (v, d = 2) => (v === null || v === undefined ? '-' : Number(v).to
 const fmtSigned = (v, d = 2) => (v === null || v === undefined ? '-' : (Number(v) > 0 ? '+' : '') + Number(v).toFixed(d));
 const sign = (v) => (Number(v) > 0 ? 'pos' : Number(v) < 0 ? 'neg' : '');
 const fmtLine = (v) => (v === null || v === undefined ? '' : (Number(v) > 0 ? '+' : '') + Number(v));
-const fmtTime = (t) => (t ? new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '-');
+const fmtTime = (t) => (t ? new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }) : '-');
 
 function countdown(t) {
   const ms = new Date(t) - Date.now();
@@ -40,6 +40,8 @@ const ICONS = {
   results: ['M4 20V10M10 20V4M16 20v-7M22 20H2'],
   alerts: ['M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9', 'M10.3 21a1.94 1.94 0 0 0 3.4 0'],
   back: ['M15 18l-6-6 6-6'],
+  basketball: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M3 12h18M12 3v18', 'M5.6 5.6c3 3 3 9.8 0 12.8M18.4 5.6c-3 3-3 9.8 0 12.8'],
+  football: ['M4 20C3 11 11 3 20 4c1 9-7 17-16 16z', 'M9 15l6-6M10.5 10.5l3 3M8 13l3 3M13 8l3 3'],
   info: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M12 8v5M12 16h.01'],
 };
 function icon(name, size, color) {
@@ -155,12 +157,14 @@ function leagueChips() {
   const n = el('nav', 'chips'); n.setAttribute('aria-label', 'Leagues');
   const extra = [...new Set(state.bets.map((b) => b.league))].filter((x) => !LEAGUES.includes(x));
   for (const lg of ['all', ...LEAGUES, ...extra]) {
-    const b = el('button', 'chip' + (state.league === lg ? ' on' : ''), lg === 'all' ? 'All' : lg.toUpperCase());
+    const b = el('button', 'chip' + (state.league === lg ? ' on' : ''));
+    if (lg !== 'all') b.appendChild(icon('basketball', 16));
+    b.appendChild(el('span', null, lg === 'all' ? 'All' : lg.toUpperCase()));
     b.type = 'button';
     b.addEventListener('click', () => { state.league = lg; render(); });
     n.appendChild(b);
   }
-  const soon = el('button', 'chip soon', 'NFL soon'); soon.type = 'button'; soon.disabled = true;
+  const soon = el('button', 'chip soon'); soon.append(icon('football', 16), el('span', null, 'NFL soon')); soon.type = 'button'; soon.disabled = true;
   n.appendChild(soon);
   return n;
 }
