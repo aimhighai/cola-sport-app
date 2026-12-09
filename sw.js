@@ -1,5 +1,5 @@
 // Static files cached for offline start; data (Supabase) is never cached.
-const CACHE = 'cola-sport-v1';
+const CACHE = 'cola-sport-v2';
 const FILES = ['./', 'index.html', 'app.js', 'style.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'vendor/supabase.js'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
