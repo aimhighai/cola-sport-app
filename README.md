@@ -1,4 +1,4 @@
-# cola-sport-app
+# cola-sport-app (Cola-Picks)
 
 Cola-Sport phone app (PWA, read only). Static files, no build step. Data comes live from Supabase views
 (app_bets, app_results, app_freshness, app_line_now, app_injuries_pending) after password sign-in.

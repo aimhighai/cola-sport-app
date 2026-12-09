@@ -1,5 +1,5 @@
 'use strict';
-// Cola-Sport phone app. Read-only: SELECT on five views, signed-in user only. All data rendered via textContent.
+// Cola-Picks phone app. Read-only: SELECT on five views, signed-in user only. All data rendered via textContent.
 const SUPABASE_URL = 'https://rmxzzpovhfflhmgnlehx.supabase.co';
 const ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJteHp6cG92aGZmbGhtZ25sZWh4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwNzMyMDYsImV4cCI6MjExMTY0OTIwNn0.MNczKO_D1DDeViKn4WSeZyiznLDZRBRBtIu2sqVGodg'; // public anon key (role anon), safe to ship
 const GATE_N = 1000;
@@ -189,7 +189,7 @@ function showLogin(msg) {
   const pw = el('input'); pw.type = 'password'; pw.autocomplete = 'current-password'; pw.placeholder = 'Password'; pw.required = true;
   const btn = el('button', '', 'Sign in'); btn.type = 'submit';
   const err = el('p', 'err', msg || '');
-  f.append(el('h1', '', 'Cola-Sport'), email, pw, btn, err);
+  f.append(el('h1', '', 'Cola-Picks'), email, pw, btn, err);
   f.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     err.textContent = '';
