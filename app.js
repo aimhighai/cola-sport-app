@@ -449,5 +449,19 @@ async function start() {
 }
 
 document.addEventListener('visibilitychange', () => { if (!document.hidden && $('tabs').hidden === false && state.detail === null) refresh(); });
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+if ('serviceWorker' in navigator) {
+  // Self-update: a new sw.js takes control (skipWaiting + claim) -> reload once so this launch shows the new build.
+  // Skipped on first install (no prior controller), while the login form is up, and after one reload per session.
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || document.querySelector('form.login')) return;
+    try { if (sessionStorage.getItem('sw-reloaded')) return; sessionStorage.setItem('sw-reloaded', '1'); } catch (e) { return; }
+    location.reload();
+  });
+  navigator.serviceWorker.register('sw.js').then((reg) => {
+    const check = () => { reg.update().catch(() => {}); };
+    check();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+  }).catch(() => {});
+}
 start();
