@@ -34,8 +34,39 @@ function pickText(b) {
 }
 const matchup = (b) => (b.away_name || '?') + ' @ ' + (b.home_name || '?');
 
-let state = { tab: 'today', bets: [], lineNow: {}, injuries: {}, results: [], fresh: [], detail: null };
+const ICONS = {
+  today: ['M3 4h18v17H3z', 'M3 9h18M8 2v4M16 2v4'],
+  bets: ['M4 7h16M4 12h16M4 17h10'],
+  results: ['M4 20V10M10 20V4M16 20v-7M22 20H2'],
+  alerts: ['M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9', 'M10.3 21a1.94 1.94 0 0 0 3.4 0'],
+  back: ['M15 18l-6-6 6-6'],
+  info: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M12 8v5M12 16h.01'],
+};
+function icon(name, size, color) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const s = document.createElementNS(NS, 'svg');
+  s.setAttribute('width', size || 22); s.setAttribute('height', size || 22); s.setAttribute('viewBox', '0 0 24 24');
+  s.setAttribute('fill', 'none'); s.setAttribute('stroke', color || 'currentColor'); s.setAttribute('stroke-width', '1.8');
+  s.setAttribute('stroke-linecap', 'round'); s.setAttribute('stroke-linejoin', 'round'); s.setAttribute('aria-hidden', 'true');
+  for (const d of ICONS[name]) { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); s.appendChild(p); }
+  return s;
+}
+const NA = 'not available yet';
+const naSpan = () => el('span', 'na', NA);
+const nul = (v) => v === null || v === undefined;
+function kv(k, v, cls) {
+  const d = el('div');
+  d.appendChild(el('div', 'k', k));
+  const val = el('div', 'v' + (cls ? ' ' + cls : ''));
+  if (nul(v)) val.appendChild(naSpan()); else val.textContent = v;
+  d.appendChild(val);
+  return d;
+}
+function col(gap) { const d = el('div'); d.style.cssText = 'display:flex;flex-direction:column;gap:' + (gap || '2px'); return d; }
+
+let state = { tab: 'today', league: 'all', bets: [], lineNow: {}, injuries: {}, results: [], fresh: [], detail: null };
 let timer = null;
+const LEAGUES = ['nba', 'ncaab', 'wnba'];
 
 async function load() {
   const [bets, lines, inj, res, fresh] = await Promise.all([
@@ -57,9 +88,9 @@ async function load() {
   state.fresh = fresh.data;
 }
 
-function renderBanner() {
-  const b = $('banner');
-  b.replaceChildren();
+// Per-league freshness banner, including "betting paused (PO)".
+function banners() {
+  const w = el('div', 'banners');
   for (const f of state.fresh) {
     const stale = (f.odds_age_min ?? 1e9) > 90;
     const d = el('div', 'banner' + (f.bet_selection ? ' paused' : stale ? ' stale' : ''));
@@ -67,150 +98,356 @@ function renderBanner() {
       ', model ' + (f.prediction_age_min === null ? 'never' : fmtNum(f.prediction_age_min, 0) + ' min') +
       ', injuries ' + (f.injury_age_min === null ? 'never' : fmtNum(f.injury_age_min, 0) + ' min') +
       ', next run ' + fmtTime(f.next_run_at) + (f.bet_selection ? ' - ' + f.bet_selection : '');
-    b.appendChild(d);
+    w.appendChild(d);
   }
+  return w;
 }
 
+function fairText(b) {
+  if (b.market === 'total' || b.side === 'over' || b.side === 'under') return nul(b.fair_total) ? null : fmtNum(b.fair_total, 1);
+  if (b.bet_kind === 'prop') return nul(b.prop_mu) ? null : fmtNum(b.prop_mu, 1);
+  return nul(b.fair_spread_home) ? null : 'Home ' + fmtLine(Number(Number(b.fair_spread_home).toFixed(1)));
+}
+const marketText = (b) => ((b.side === 'over' || b.side === 'under') && b.bet_kind !== 'prop' ? (b.side === 'over' ? 'Over ' : 'Under ') + (nul(b.line) ? '' : Number(b.line)) : pickText(b)) + ' ' + fmtPrice(b.price);
+const mk3 = (k, v) => { const d = el('div'); d.append(el('div', 'k', k)); const x = el('div', 'v'); if (nul(v)) x.appendChild(naSpan()); else x.textContent = v; d.appendChild(x); return d; };
+
 function betCard(b) {
-  const c = el('div', 'card');
-  c.tabIndex = 0;
-  const r1 = el('div', 'row');
-  r1.append(el('span', 'pick', pickText(b)), el('span', 'pick', b.is_draftkings ? fmtPrice(b.price) : fmtPrice(b.price) + ' ' + b.book));
-  const r2 = el('div', 'row mut');
-  r2.append(el('span', '', matchup(b) + ' (' + b.league.toUpperCase() + ')'), el('span', '', b.stake_units + 'u'));
-  const r3 = el('div', 'row mut');
-  const cd = el('span', 'cd', countdown(b.tip_utc));
-  cd.dataset.tip = b.tip_utc;
+  const c = el('button', 'card' + (b.is_draftkings ? ' bet' : ''));
+  c.type = 'button';
+  const top = el('div', 'top');
+  top.append(el('span', 'small', b.league.toUpperCase() + ' · ' + fmtTime(b.tip_utc)));
+  let badge;
+  if (b.result) badge = el('span', 'badge ' + (b.result === 'win' ? 'win' : b.result === 'loss' ? 'loss' : 'out'), b.result.toUpperCase());
+  else badge = b.is_draftkings ? el('span', 'badge', 'BET') : el('span', 'badge out', 'NOT YOUR PRICE');
+  top.appendChild(badge);
+  c.appendChild(top);
+  c.appendChild(el('div', 'name', matchup(b)));
+  const g = el('div', 'grid3');
+  const f = fairText(b);
+  g.append(mk3('Market', marketText(b) + (b.is_draftkings ? '' : ' ' + b.book)), mk3('Fair line', f === null ? '-' : f), mk3('Stake', b.stake_units + 'u'));
+  c.appendChild(g);
+  const foot = el('div', 'small');
+  foot.style.marginTop = '8px';
   const ln = state.lineNow[b.bet_id];
-  let status = b.game_status || 'pending';
-  if (ln && ln.now_price !== null && (ln.now_line !== ln.bet_line || ln.now_price !== ln.bet_price)) status += ' | now ' + fmtLine(ln.now_line) + ' ' + fmtPrice(ln.now_price);
-  r3.append(cd, el('span', '', status));
-  c.append(r1, r2, r3);
+  const cd = el('span', 'cd', b.result ? '' : countdown(b.tip_utc));
+  cd.dataset.tip = b.tip_utc;
+  let status = b.result ? 'graded ' + fmtSigned(b.flat_units) + ' flat u' : (b.game_status || 'pending');
+  if (!b.result && ln && ln.now_price !== null && (ln.now_line !== ln.bet_line || ln.now_price !== ln.bet_price)) status += ' | now ' + fmtLine(ln.now_line) + ' ' + fmtPrice(ln.now_price);
+  foot.append(cd, document.createTextNode((b.result ? '' : ' · ') + status));
+  c.appendChild(foot);
   c.addEventListener('click', () => { state.detail = b.bet_id; render(); });
   return c;
 }
 
-function renderToday(m) {
-  const pending = state.bets.filter((b) => b.result === null || b.result === undefined);
+function todayHeader() {
+  const h = el('header', 'head');
+  const l = col();
+  const logo = el('h1', 'logo'); logo.append('Cola', el('b', '', '-'), 'Picks');
+  const mode = (state.bets[0] && state.bets[0].mode) || 'paper';
+  l.append(logo, el('div', 'sub', new Date().toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }) + ' · ' + (/paper/i.test(mode) ? 'Paper mode' : mode)));
+  const bell = el('button', 'iconbtn'); bell.type = 'button'; bell.setAttribute('aria-label', 'Alerts'); bell.appendChild(icon('alerts', 20));
+  bell.addEventListener('click', () => { state.tab = 'alerts'; render(); });
+  h.append(l, bell);
+  return h;
+}
+
+function leagueChips() {
+  const n = el('nav', 'chips'); n.setAttribute('aria-label', 'Leagues');
+  const extra = [...new Set(state.bets.map((b) => b.league))].filter((x) => !LEAGUES.includes(x));
+  for (const lg of ['all', ...LEAGUES, ...extra]) {
+    const b = el('button', 'chip' + (state.league === lg ? ' on' : ''), lg === 'all' ? 'All' : lg.toUpperCase());
+    b.type = 'button';
+    b.addEventListener('click', () => { state.league = lg; render(); });
+    n.appendChild(b);
+  }
+  const soon = el('button', 'chip soon', 'NFL soon'); soon.type = 'button'; soon.disabled = true;
+  n.appendChild(soon);
+  return n;
+}
+const inLeague = (b) => state.league === 'all' || b.league === state.league;
+
+function dataStatus() {
+  const paused = state.fresh.filter((f) => f.bet_selection);
+  if (paused.length) return ['Betting paused (PO): ' + paused.map((f) => f.league.toUpperCase()).join(', '), 'neg'];
+  const stale = state.fresh.filter((f) => (f.odds_age_min ?? 1e9) > 90);
+  if (stale.length) return ['Stale: ' + stale.map((f) => f.league.toUpperCase()).join(', '), 'neg'];
+  if (!state.fresh.length) return ['No freshness data', 'na'];
+  return ['All sources fresh', 'blue'];
+}
+
+function renderToday(s) {
+  s.appendChild(todayHeader());
+  s.appendChild(leagueChips());
+  const pending = state.bets.filter((b) => nul(b.result) && inLeague(b));
   const dk = pending.filter((b) => b.is_draftkings), other = pending.filter((b) => !b.is_draftkings);
-  m.appendChild(el('h2', '', 'Pending at DraftKings (' + dk.length + ')'));
-  if (!dk.length) m.appendChild(el('p', 'mut', 'No pending DraftKings bets.'));
-  dk.forEach((b) => m.appendChild(betCard(b)));
+  const sum = el('section', 'sumrow');
+  const c1 = el('div'); c1.append(el('span', 'small', 'Games'), el('span', 'na', NA));
+  const c2 = el('div'); c2.append(el('span', 'small', 'Bets flagged'), el('span', 'big acctxt', dk.length));
+  const [dsText, dsCls] = dataStatus();
+  const c3 = el('div'); const dv = el('span', dsCls, dsText); dv.style.cssText = 'font-size:13px;font-weight:600;margin-top:5px';
+  c3.append(el('span', 'small', 'Data status'), dv);
+  sum.append(c1, c2, c3);
+  s.appendChild(sum);
+  s.appendChild(banners());
+  const sh = el('div', 'sechead'); sh.append(el('h2', '', 'Pending at DraftKings (' + dk.length + ')'), el('span', 'small', 'Sorted by tip-off'));
+  s.appendChild(sh);
+  const st = el('div', 'stack tight');
+  if (!dk.length) st.appendChild(el('p', 'empty', 'No pending DraftKings bets.'));
+  dk.forEach((b) => st.appendChild(betCard(b)));
   if (other.length) {
-    m.appendChild(el('h2', '', 'Other books - not your price (' + other.length + ')'));
-    other.forEach((b) => m.appendChild(betCard(b)));
+    const h2 = el('div', 'sechead'); h2.style.padding = '8px 0 0'; h2.appendChild(el('h2', '', 'Other books - not your price (' + other.length + ')'));
+    st.appendChild(h2);
+    other.forEach((b) => st.appendChild(betCard(b)));
   }
+  st.appendChild(el('p', 'small', 'Game count and PASS cards (games with no bet) are not available yet: the app reads bets only. EV is shown on Bet detail only.'));
+  s.appendChild(st);
 }
 
-function resultCard(r) {
-  const c = el('div', 'card');
-  const t = el('div', 'row');
-  t.append(el('span', 'pick', r.league.toUpperCase() + ' ' + r.bet_kind), el('span', 'pick ' + sign(r.flat_units), fmtSigned(r.flat_units) + ' flat u'));
-  c.appendChild(t);
-  c.appendChild(el('div', 'mut', r.wins + '-' + r.losses + '-' + r.pushes + ' | n ' + r.n + ' / ' + GATE_N.toLocaleString('en-US') + ' toward the gate | pending ' + r.pending));
-  if (Number(r.flat_units) < 0 && r.n > 0) c.appendChild(el('div', 'loser', 'The model is losing.'));
-  const s = el('div', 'mut');
-  s.textContent = 'Second: staked ' + fmtSigned(r.staked_units) + ' u | avg CLV ' + (r.avg_clv === null ? '-' : fmtSigned(r.avg_clv, 4));
-  c.appendChild(s);
-  return c;
+function renderBets(s) {
+  const h = el('header', 'head col'); h.append(el('h1', 'title', 'Bets'), el('span', 'sub', 'All paper bets, latest tip first'));
+  s.append(h, leagueChips(), banners());
+  const st = el('div', 'stack tight');
+  const list = state.bets.filter(inLeague).slice().reverse();
+  if (!list.length) st.appendChild(el('p', 'empty', 'No bets yet.'));
+  list.forEach((b) => st.appendChild(betCard(b)));
+  s.appendChild(st);
 }
 
-function renderResults(m) {
-  const order = (a, b) => (a.league === 'all') - (b.league === 'all') || a.league.localeCompare(b.league) || a.bet_kind.localeCompare(b.bet_kind);
-  const dk = state.results.filter((r) => r.scope === 'draftkings').sort(order);
-  const other = state.results.filter((r) => r.scope === 'other').sort(order);
-  m.appendChild(el('h2', '', 'DraftKings, flat 1 unit per bet'));
-  if (!dk.length) m.appendChild(el('p', 'mut', 'No results yet.'));
-  dk.forEach((r) => m.appendChild(resultCard(r)));
-  if (other.length) {
-    m.appendChild(el('h2', '', 'Other books - not your price'));
-    other.forEach((r) => m.appendChild(resultCard(r)));
+// ---- Results: DraftKings-only flat 1-unit record leads; other books apart; staked units and CLV second ----
+function agg(rows) {
+  const a = { n: 0, wins: 0, losses: 0, pushes: 0, pending: 0, flat: 0, staked: 0, clvW: 0, clvN: 0 };
+  for (const r of rows) {
+    a.n += r.n; a.wins += r.wins; a.losses += r.losses; a.pushes += r.pushes; a.pending += r.pending;
+    a.flat += Number(r.flat_units || 0); a.staked += Number(r.staked_units || 0);
+    if (!nul(r.avg_clv)) { a.clvW += Number(r.avg_clv) * r.n; a.clvN += r.n; }
   }
+  a.clv = a.clvN ? a.clvW / a.clvN : null; // n-weighted mean of the per-row averages
+  return a;
+}
+function byLeague(scope) {
+  const m = {};
+  for (const r of state.results.filter((x) => x.scope === scope && x.league !== 'all')) (m[r.league] = m[r.league] || []).push(r);
+  return Object.keys(m).sort().map((lg) => [lg, agg(m[lg])]);
+}
+function totalOf(scope) {
+  const all = state.results.filter((r) => r.scope === scope && r.league === 'all');
+  return agg(all.length ? all : state.results.filter((r) => r.scope === scope));
+}
+function gateBar(n) {
+  const bar = el('div', 'bar'); const f = el('div'); f.style.width = Math.min(100, (n / GATE_N) * 100) + '%'; bar.appendChild(f); return bar;
+}
+function leagueRow(lg, a) {
+  const row = el('div', 'lrow');
+  const r1 = el('div', 'r1');
+  r1.append(el('span', '', lg.toUpperCase()), el('span', sign(a.flat), fmtSigned(a.flat) + ' u'), el('span', '', a.wins + '-' + a.losses + '-' + a.pushes), el('span', '', 'n ' + a.n));
+  row.appendChild(r1);
+  const gt = el('div', 'r2', 'n ' + a.n + ' / ' + GATE_N.toLocaleString('en-US') + ' toward the gate · pending ' + a.pending);
+  row.appendChild(gt);
+  const bar = gateBar(a.n); bar.style.marginTop = '6px'; row.appendChild(bar);
+  if (a.flat < 0 && a.n > 0) row.appendChild(el('div', 'loser', 'The model is losing.'));
+  row.appendChild(el('div', 'r2', 'Second: staked ' + fmtSigned(a.staked) + ' u · avg CLV ' + (a.clv === null ? '-' : fmtSigned(a.clv, 4))));
+  return row;
+}
+function tableHead() {
+  const row = el('div', 'lrow hd'); const r1 = el('div', 'r1');
+  r1.append(el('span', '', 'League'), el('span', '', 'Flat 1u'), el('span', '', 'W-L-P'), el('span', '', 'Bets'));
+  row.appendChild(r1); return row;
 }
 
-function renderDetail(m) {
+function renderResults(s) {
+  const h = el('header', 'head col'); h.append(el('h1', 'title', 'Results'), el('span', 'sub', 'DraftKings, flat 1 unit per bet'));
+  s.append(h, banners());
+  const st = el('div', 'stack');
+  const dk = totalOf('draftkings');
+  const gate = el('section', 'panel');
+  const gh = el('div'); gh.style.cssText = 'display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px';
+  const t = el('h2', '', 'Money gate'); t.style.margin = '0';
+  gh.append(t, el('span', 'sub', 'n ' + dk.n + ' / ' + GATE_N.toLocaleString('en-US') + ' toward the gate'));
+  gate.append(gh, gateBar(dk.n));
+  const gn = el('div', 'small', 'Real stakes start after 1,000 paper bets with positive closing line value.'); gn.style.marginTop = '10px';
+  gate.appendChild(gn);
+  if (dk.flat < 0 && dk.n > 0) gate.appendChild(el('div', 'loser', 'The model is losing.'));
+  st.appendChild(gate);
+  const tiles = el('section', 'tiles'); tiles.style.padding = '0';
+  const tile = (k, v, cls) => { const d = el('div', 'tile'); d.appendChild(el('div', 'small', k)); const b = el('div', 'big ' + (cls || '')); if (v === null) b.appendChild(el('span', 'na', NA)); else b.textContent = v; d.appendChild(b); return d; };
+  tiles.append(tile('Flat units', fmtSigned(dk.flat), sign(dk.flat)), tile('Avg CLV', dk.clv === null ? '-' : fmtSigned(dk.clv, 4), 'blue'), tile('Paper ROI', null));
+  st.appendChild(tiles);
+  const lg = el('section', 'panel');
+  lg.appendChild(el('h2', '', 'By league (DraftKings)'));
+  lg.appendChild(tableHead());
+  const rows = byLeague('draftkings');
+  if (!rows.length) lg.appendChild(el('p', 'empty', 'No results yet.'));
+  rows.forEach(([k, a]) => lg.appendChild(leagueRow(k, a)));
+  for (const [name, txt] of [['wnba', 'off-season'], ['nfl', 'planned']]) {
+    if (rows.some(([k]) => k === name)) continue;
+    const d = el('div', 'lrow dim'); const o = el('div', 'r1'); o.append(el('span', '', name.toUpperCase()), el('span', '', txt), el('span'), el('span')); d.appendChild(o); lg.appendChild(d);
+  }
+  st.appendChild(lg);
+  const oth = byLeague('other');
+  if (oth.length) {
+    const op = el('section', 'panel');
+    op.appendChild(el('h2', '', 'Other books - not your price'));
+    op.appendChild(tableHead());
+    oth.forEach(([k, a]) => op.appendChild(leagueRow(k, a)));
+    st.appendChild(op);
+  }
+  const cal = el('section', 'panel'); cal.appendChild(el('h2', '', 'Calibration')); cal.appendChild(el('div', 'na', 'Calibration buckets: ' + NA));
+  st.appendChild(cal);
+  s.appendChild(st);
+}
+
+// ---- Bet detail (EV appears only here) ----
+function renderDetail(s) {
   const b = state.bets.find((x) => x.bet_id === state.detail);
-  const back = el('button', '', 'Back');
+  const h = el('header', 'head back');
+  const back = el('button', 'iconbtn'); back.type = 'button'; back.setAttribute('aria-label', 'Back'); back.appendChild(icon('back', 20));
   back.addEventListener('click', () => { state.detail = null; render(); });
-  m.appendChild(back);
-  if (!b) { m.appendChild(el('p', '', 'Bet not found.')); return; }
-  m.appendChild(el('h2', '', pickText(b)));
+  const hl = col();
+  h.append(back, hl);
+  s.appendChild(h);
+  if (!b) { hl.appendChild(el('span', 'sub', 'Bet not found.')); return; }
+  hl.append(el('span', 'small', b.league.toUpperCase() + ' · ' + fmtTime(b.tip_utc) + ' (' + countdown(b.tip_utc) + ')'));
+  const t = el('h1', '', matchup(b)); t.style.cssText = 'margin:0;font-size:18px;font-weight:600'; hl.appendChild(t);
   const ln = state.lineNow[b.bet_id];
-  const rows = [
-    ['Game', matchup(b)], ['League', b.league.toUpperCase()], ['Tip', fmtTime(b.tip_utc) + ' (' + countdown(b.tip_utc) + ')'],
-    ['Game status', b.game_status], ['Score', b.home_score === null ? '-' : b.away_score + ' - ' + b.home_score],
-    ['Kind / market', b.bet_kind + ' / ' + b.market], ['Side', b.side], ['Line', b.line === null ? '-' : fmtLine(b.line)],
-    ['Price', fmtPrice(b.price)], ['Book', b.book + (b.is_draftkings ? '' : ' (not your price)')],
-    ['Line now', ln ? fmtLine(ln.now_line) + ' ' + fmtPrice(ln.now_price) + ' @ ' + fmtTime(ln.now_as_of) : '-'],
-    ['Stake', b.stake_units + ' u (' + fmtNum(Number(b.stake_frac) * 100, 2) + '% of bankroll)'], ['Mode', b.mode],
-    ['EV', fmtNum(b.ev, 4)], ['Model p', fmtNum(b.p_model, 4)], ['Market p', fmtNum(b.p_market, 4)],
-    ['Model margin', fmtNum(b.mu_margin)], ['Model total', fmtNum(b.mu_total)],
-    ['Fair spread (home)', fmtNum(b.fair_spread_home)], ['Fair total', fmtNum(b.fair_total)],
-    ['Prop mean / sd', b.prop_mu === null ? '-' : fmtNum(b.prop_mu) + ' / ' + fmtNum(b.prop_sd)], ['Prop p(yes)', fmtNum(b.prop_p_yes, 4)],
-    ['Placed (as of)', fmtTime(b.as_of)], ['Result', b.result || 'pending'], ['Flat units', fmtSigned(b.flat_units)],
-    ['Staked units', fmtSigned(b.staked_units)], ['Closing line', b.close_line === null ? '-' : fmtLine(b.close_line) + ' ' + fmtPrice(b.close_price)],
-    ['CLV', b.clv === null ? '-' : fmtSigned(b.clv, 4)], ['Graded', fmtTime(b.graded_at)],
-  ];
-  const dl = el('dl');
-  for (const [k, v] of rows) { dl.append(el('dt', '', k), el('dd', '', v)); }
-  m.appendChild(dl);
+  const st = el('div', 'stack');
+  st.style.paddingTop = '12px';
+  const main = el('section', 'panel acc pstack');
+  const r0 = el('div'); r0.style.cssText = 'display:flex;justify-content:space-between;align-items:center';
+  r0.append(el('span', 'badge', /paper/i.test(b.mode || 'paper') ? 'PAPER BET' : String(b.mode).toUpperCase()), el('span', 'small', 'Decided ' + fmtTime(b.as_of)));
+  const bp = el('div', 'bigpick'); bp.append(pickText(b) + ' ', el('span', '', fmtPrice(b.price)));
+  const bk = el('div', 'sub', b.is_draftkings ? 'Best price at DraftKings' : b.book + ' - not your price');
+  const g = el('div', 'grid2');
+  g.append(kv('Fair line', fairText(b)), kv('Win probability (model)', nul(b.p_model) ? null : fmtNum(Number(b.p_model) * 100, 1) + '%'),
+    kv('Expected value', nul(b.ev) ? null : fmtSigned(Number(b.ev) * 100, 1) + '%', 'acctxt'),
+    kv('Stake', b.stake_units + ' u (' + fmtNum(Number(b.stake_frac) * 100, 2) + '% bankroll)'));
+  main.append(r0, bp, bk, g);
+  st.appendChild(main);
+
+  const why = el('section', 'panel pstack');
+  why.appendChild(el('h2', '', 'Where the fair line comes from'));
+  const row = (k, v) => { const d = el('div', 'line'); const vs = el('span'); if (nul(v)) vs.appendChild(naSpan()); else vs.textContent = v; d.append(el('span', '', k), vs); return d; };
+  why.append(row('Team ratings', null), row('Availability (injuries, lineups)', null), row('Rest and travel', null));
+  const tot = row('Model margin / total', (nul(b.mu_margin) ? '-' : fmtNum(b.mu_margin)) + ' / ' + (nul(b.mu_total) ? '-' : fmtNum(b.mu_total)));
+  tot.classList.add('tot'); why.appendChild(tot);
+  why.appendChild(row('Market p', nul(b.p_market) ? '-' : fmtNum(b.p_market, 4)));
+  if (!nul(b.prop_mu)) why.appendChild(row('Prop mean / sd / p(yes)', fmtNum(b.prop_mu) + ' / ' + fmtNum(b.prop_sd) + ' / ' + fmtNum(b.prop_p_yes, 4)));
+  st.appendChild(why);
+
+  const mv = el('section', 'panel pstack');
+  mv.appendChild(el('h2', '', 'Line movement'));
+  const g3 = el('div', 'grid3');
+  g3.append(mk3('Open', null), mk3('Now', ln ? fmtLine(ln.now_line) + ' ' + fmtPrice(ln.now_price) : '-'),
+    mk3('Close', nul(b.close_line) ? 'pending' : fmtLine(b.close_line) + ' ' + fmtPrice(b.close_price)));
+  mv.appendChild(g3);
+  mv.appendChild(el('div', 'small', 'Bet at ' + (nul(b.line) ? 'ML' : fmtLine(b.line)) + ' ' + fmtPrice(b.price) + (ln ? '; now as of ' + fmtTime(ln.now_as_of) : '') + '. Closing line value is graded at tip-off.'));
+  st.appendChild(mv);
+
+  const rs = el('section', 'panel pstack');
+  rs.appendChild(el('h2', '', 'Result'));
+  const g4 = el('div', 'grid2');
+  g4.append(kv('Result', b.result || 'pending'), kv('Score', nul(b.home_score) ? '-' : b.away_score + ' - ' + b.home_score),
+    kv('Flat units', fmtSigned(b.flat_units), sign(b.flat_units)), kv('Staked units', fmtSigned(b.staked_units), sign(b.staked_units)),
+    kv('CLV', nul(b.clv) ? '-' : fmtSigned(b.clv, 4)), kv('Game status', b.game_status || 'pending'));
+  rs.appendChild(g4);
+  st.appendChild(rs);
+
   const inj = state.injuries[b.bet_id] || [];
-  m.appendChild(el('h2', '', 'Injuries and availability'));
-  if (!inj.length) m.appendChild(el('p', 'mut', 'None listed.'));
-  inj.forEach((i) => m.appendChild(el('div', 'mut', i.team_name + ': ' + i.player_name + ' - ' + i.status + (i.detail ? ' (' + i.detail + ')' : ''))));
+  const ib = el('section', 'info');
+  ib.appendChild(icon('info', 18, '#6CB6FF'));
+  const it = el('div'); it.style.lineHeight = '1.4';
+  it.appendChild(el('b', '', 'Injuries and availability'));
+  if (!inj.length) { it.appendChild(el('br')); it.appendChild(el('span', 'sub', 'None listed.')); }
+  inj.forEach((i) => { it.appendChild(el('br')); it.appendChild(el('span', 'sub', i.team_name + ': ' + i.player_name + ' - ' + i.status + (i.detail ? ' (' + i.detail + ')' : ''))); });
+  ib.appendChild(it);
+  st.appendChild(ib);
+  s.appendChild(st);
+}
+
+// ---- Alerts: no data source in the app yet; mockup shown with "not available yet" ----
+function renderAlerts(s) {
+  const h = el('header', 'head col'); h.append(el('h1', 'title', 'Alerts'), el('span', 'sub', 'Push notifications on this phone'));
+  s.appendChild(h);
+  const st = el('div', 'stack');
+  const lt = el('h2', 'sub', 'Latest'); lt.style.cssText = 'margin:4px 0 0;font-size:13px;font-weight:600'; st.appendChild(lt);
+  const n = el('div', 'note'); n.append(el('div', 'ic', 'CS'));
+  const nb = col(); nb.append(el('div', '', 'No notifications yet'), el('div', 'na', 'Push notifications: ' + NA));
+  n.appendChild(nb); st.appendChild(n);
+  const sec = el('section', 'panel'); sec.style.padding = '4px 16px';
+  for (const [t, d] of [['New bet decisions', 'Sent one hour before tip-off'], ['Line moves on pending bets', 'When the edge appears or disappears'], ['Injury changes on pending bets', 'From the official injury report'], ['Morning summary', 'Results, profit and CLV at 7:00 AM'], ['Data failures', 'A source is late and bets are paused']]) {
+    const l = el('label', 'sw'); const tx = el('span'); tx.append(el('div', 't', t), el('div', 'd', d + ' · ' + NA));
+    const cb = el('input'); cb.type = 'checkbox'; cb.disabled = true;
+    l.append(tx, cb); sec.appendChild(l);
+  }
+  st.appendChild(sec);
+  const so = el('button', 'signout', 'Sign out'); so.type = 'button';
+  so.addEventListener('click', async () => { await sb.auth.signOut(); showLogin(); });
+  st.appendChild(so);
+  s.appendChild(st);
+}
+
+const TABS = [['today', 'Today'], ['bets', 'Bets'], ['results', 'Results'], ['alerts', 'Alerts']];
+function renderTabs() {
+  const n = $('tabs'); n.replaceChildren(); n.className = 'navbar';
+  const active = state.detail !== null ? 'bets' : state.tab;
+  for (const [k, label] of TABS) {
+    const b = el('button', k === active ? 'on' : ''); b.type = 'button';
+    b.append(icon(k), document.createTextNode(label));
+    b.addEventListener('click', () => { state.tab = k; state.detail = null; render(); });
+    n.appendChild(b);
+  }
 }
 
 function render() {
-  const m = $('main');
-  m.replaceChildren();
-  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === state.tab));
-  renderBanner();
-  if (state.detail !== null) renderDetail(m);
-  else if (state.tab === 'results') renderResults(m);
-  else renderToday(m);
+  const s = $('screen');
+  s.replaceChildren();
+  $('tabs').hidden = false;
+  renderTabs();
+  if (state.detail !== null) renderDetail(s);
+  else if (state.tab === 'results') renderResults(s);
+  else if (state.tab === 'bets') renderBets(s);
+  else if (state.tab === 'alerts') renderAlerts(s);
+  else renderToday(s);
+  window.scrollTo(0, 0);
 }
 
 function tick() {
-  document.querySelectorAll('.cd').forEach((e) => { e.textContent = countdown(e.dataset.tip); });
+  document.querySelectorAll('.cd').forEach((e) => { if (e.dataset.tip && e.textContent) e.textContent = countdown(e.dataset.tip); });
 }
 
 async function refresh() {
-  const m = $('main');
   try { await load(); render(); }
-  catch (e) { m.replaceChildren(el('p', 'err', 'Could not load data: ' + e.message)); }
+  catch (e) { $('screen').replaceChildren(el('p', 'err pad', 'Could not load data: ' + e.message)); }
 }
 
 function showLogin(msg) {
-  $('top').hidden = true; $('tabs').hidden = true; $('banner').replaceChildren();
-  const m = $('main');
-  m.replaceChildren();
+  $('tabs').hidden = true;
+  const s = $('screen');
+  s.replaceChildren();
   const f = el('form', 'login');
   const email = el('input'); email.type = 'email'; email.autocomplete = 'username'; email.placeholder = 'Email'; email.required = true;
   const pw = el('input'); pw.type = 'password'; pw.autocomplete = 'current-password'; pw.placeholder = 'Password'; pw.required = true;
   const btn = el('button', '', 'Sign in'); btn.type = 'submit';
   const err = el('p', 'err', msg || '');
-  f.append(el('h1', '', 'Cola-Picks'), email, pw, btn, err);
+  const logo = el('h1', 'logo'); logo.append('Cola', el('b', '', '-'), 'Picks');
+  f.append(logo, email, pw, btn, err);
   f.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     err.textContent = '';
     const { error } = await sb.auth.signInWithPassword({ email: email.value.trim(), password: pw.value });
     if (error) err.textContent = error.message; else start();
   });
-  m.appendChild(f);
+  s.appendChild(f);
 }
 
 async function start() {
   const { data } = await sb.auth.getSession();
   if (!data.session) { showLogin(); return; }
-  $('top').hidden = false; $('tabs').hidden = false;
   await refresh();
   clearInterval(timer);
   timer = setInterval(tick, 30000);
-  setInterval(() => { if (!document.hidden && state.detail === null) refresh(); }, 300000);
+  setInterval(() => { if (!document.hidden && state.detail === null && !$('tabs').hidden) refresh(); }, 300000);
 }
 
-document.querySelectorAll('#tabs button').forEach((b) => b.addEventListener('click', () => { state.tab = b.dataset.tab; state.detail = null; render(); }));
-$('signout').addEventListener('click', async () => { await sb.auth.signOut(); showLogin(); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && $('top').hidden === false && state.detail === null) refresh(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && $('tabs').hidden === false && state.detail === null) refresh(); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 start();
