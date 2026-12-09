@@ -17,7 +17,7 @@ const fmtNum = (v, d = 2) => (v === null || v === undefined ? '-' : Number(v).to
 const fmtSigned = (v, d = 2) => (v === null || v === undefined ? '-' : (Number(v) > 0 ? '+' : '') + Number(v).toFixed(d));
 const sign = (v) => (Number(v) > 0 ? 'pos' : Number(v) < 0 ? 'neg' : '');
 const fmtLine = (v) => (v === null || v === undefined ? '' : (Number(v) > 0 ? '+' : '') + Number(v));
-const fmtTime = (t) => (t ? new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }) : '-');
+const fmtTime = (t) => (t ? new Date(t).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }) : '-');
 
 function countdown(t) {
   const ms = new Date(t) - Date.now();
@@ -196,7 +196,18 @@ function renderToday(s) {
   const sh = el('div', 'sechead'); sh.append(el('h2', '', 'Pending at DraftKings (' + dk.length + ')'), el('span', 'small', 'Sorted by tip-off'));
   s.appendChild(sh);
   const st = el('div', 'stack tight');
-  if (!dk.length) st.appendChild(el('p', 'empty', 'No pending DraftKings bets.'));
+  if (!pending.length) {
+    const graded = state.bets.filter((b) => !nul(b.result) && inLeague(b)).length;
+    const em = el('p', 'empty');
+    if (!graded) em.textContent = 'No bets yet.';
+    else {
+      const lk = el('button', '', 'Bets');
+      lk.style.cssText = 'background:none;border:0;padding:0;color:var(--acc);text-decoration:underline;font:inherit';
+      lk.addEventListener('click', () => { state.tab = 'bets'; state.detail = null; render(); });
+      em.append(document.createTextNode('No open bets. ' + graded + ' graded bet' + (graded === 1 ? ' is' : 's are') + ' under '), lk, document.createTextNode('.'));
+    }
+    st.appendChild(em);
+  } else if (!dk.length) st.appendChild(el('p', 'empty', 'No pending DraftKings bets.'));
   dk.forEach((b) => st.appendChild(betCard(b)));
   if (other.length) {
     const h2 = el('div', 'sechead'); h2.style.padding = '8px 0 0'; h2.appendChild(el('h2', '', 'Other books - not your price (' + other.length + ')'));
