@@ -501,7 +501,7 @@ function splashSound() {
     const go = () => {
       if (ctx.state !== 'running') { try { ctx.close(); } catch (e) {} return; }
       const base = ctx.currentTime - (Date.now() - splash.t0) / 1000;
-      [0.1, 1.02].forEach((c) => [[0.10, 60, 0.55], [0.42, 50, 0.35]].forEach(([d, f, v]) => {
+      [0.45, 1.37].forEach((c) => [[0.10, 60, 0.55], [0.42, 50, 0.35]].forEach(([d, f, v]) => {
         const t = base + c + d - 0.02;
         if (t < ctx.currentTime) return;
         // body (50-60 Hz) + mid layer (110-140 Hz, audible on phone speakers) + 2.5 ms click; summed peak stays <= v.
@@ -527,7 +527,7 @@ function splashSound() {
 function splashHide() {
   if (!splash.el || splash.done) return;
   splash.done = true;
-  const wait = Math.max(0, 2100 - (Date.now() - splash.t0));
+  const wait = Math.max(0, 2500 - (Date.now() - splash.t0));
   setTimeout(() => {
     splash.el.classList.add('out');
     setTimeout(() => splash.el.classList.add('gone'), 500);
