@@ -218,11 +218,12 @@ function betCard(b) {
   return c;
 }
 
-// One shared app header (Cola-Picks logo, date, mode, alerts bell) rendered by render() above every view.
+// One shared app header (logo + current page name, date, mode, alerts bell) rendered by render() above every view.
 function appHeader() {
   const h = el('header', 'head');
   const l = col();
-  const logo = el('h1', 'logo'); logo.append('Cola', el('b', '', '-'), 'Picks');
+  const pageName = state.detail !== null ? 'Bet' : (TABS.find((x) => x[0] === state.tab) || TABS[0])[1];
+  const logo = el('h1', 'logo', pageName);
   const mode = (state.bets[0] && state.bets[0].mode) || 'paper';
   l.append(logo, el('div', 'sub', new Date().toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }) + ' · ' + (/paper/i.test(mode) ? 'Paper mode' : mode)));
   const bell = el('button', 'iconbtn'); bell.type = 'button'; bell.setAttribute('aria-label', 'Alerts'); bell.appendChild(icon('alerts', 20));
@@ -313,8 +314,7 @@ function renderToday(s) {
 }
 
 function renderBets(s) {
-  const h = el('header', 'head col'); h.append(el('h1', 'title', 'Settled'), el('span', 'sub', 'Graded paper bets, latest tip first'));
-  s.append(h, leagueChips());
+  s.appendChild(leagueChips());
   const st = el('div', 'stack tight');
   const list = state.bets.filter((b) => !nul(b.result) && inLeague(b)).slice().reverse();
   if (!list.length) st.appendChild(el('p', 'empty', 'No settled bets yet.'));
@@ -364,8 +364,7 @@ function tableHead() {
 }
 
 function renderResults(s) {
-  const h = el('header', 'head col'); h.append(el('h1', 'title', 'Results'), el('span', 'sub', 'DraftKings paper bets, $' + BANKROLL_USD.toLocaleString('en-US') + ' bankroll'));
-  s.append(h, banners());
+  s.appendChild(banners());
   const st = el('div', 'stack');
   const dk = totalOf('draftkings');
   const gate = el('section', 'panel');
@@ -510,8 +509,6 @@ function renderDetail(s) {
 
 // ---- Alerts: no data source in the app yet; mockup shown with "not available yet" ----
 function renderAlerts(s) {
-  const h = el('header', 'head col'); h.append(el('h1', 'title', 'Alerts'), el('span', 'sub', 'Push notifications on this phone'));
-  s.appendChild(h);
   const st = el('div', 'stack');
   const lt = el('h2', 'sub', 'Latest'); lt.style.cssText = 'margin:4px 0 0;font-size:13px;font-weight:600'; st.appendChild(lt);
   const n = el('div', 'note'); n.append(el('div', 'ic', 'CS'));
