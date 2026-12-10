@@ -52,6 +52,9 @@ button{font:inherit;color:var(--fg);cursor:pointer}
 .bigpick span{font-size:16px;color:var(--mut)}
 .line{display:flex;justify-content:space-between;gap:8px;font-size:13px}
 .line span:first-child{color:var(--mut)}
+.drow{display:flex;flex-direction:column;gap:2px;font-size:13px;text-align:left}
+.drow .dk{color:var(--mut);font-size:12px}
+.drow .dv{color:var(--fg);font-size:13px;line-height:1.35;overflow-wrap:anywhere}
 .line.tot{border-top:1px solid var(--line);padding-top:8px;font-weight:600}
 .line.tot span:first-child{color:var(--fg)}
 .pstack{display:flex;flex-direction:column;gap:10px}
