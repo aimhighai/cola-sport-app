@@ -71,7 +71,7 @@ const matchup = (b) => (b.away_name || '?') + ' @ ' + (b.home_name || '?');
 
 const ICONS = {
   today: ['M3 4h18v17H3z', 'M3 9h18M8 2v4M16 2v4'],
-  bets: ['M4 7h16M4 12h16M4 17h10'],
+  settled: ['M4 7h16M4 12h16M4 17h10'],
   results: ['M4 20V10M10 20V4M16 20v-7M22 20H2'],
   alerts: ['M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9', 'M10.3 21a1.94 1.94 0 0 0 3.4 0'],
   back: ['M15 18l-6-6 6-6'],
@@ -103,6 +103,9 @@ function col(gap) { const d = el('div'); d.style.cssText = 'display:flex;flex-di
 
 let state = { tab: 'today', league: 'all', bets: [], lineNow: {}, injuries: {}, results: [], fresh: [], detail: null, reminders: [], remindersErr: false, remOpen: {} };
 let timer = null;
+// Portrait only: manifest "orientation" covers the installed app; the runtime lock covers the rest (Android Chrome
+// accepts it in standalone/fullscreen; a rejection in a plain tab is ignored).
+try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('portrait').catch(() => {}); } catch (e) { /* unsupported */ }
 const LEAGUES = ['nba', 'ncaab', 'wnba', 'nfl'];
 // Bet status per league; the database view returns one constant for all leagues.
 function betStatus(league) {
@@ -280,9 +283,9 @@ function renderToday(s) {
     const em = el('p', 'empty');
     if (!graded) em.textContent = 'No bets yet.';
     else {
-      const lk = el('button', '', 'Bets');
+      const lk = el('button', '', 'Settled');
       lk.style.cssText = 'background:none;border:0;padding:0;color:var(--acc);text-decoration:underline;font:inherit';
-      lk.addEventListener('click', () => { state.tab = 'bets'; state.detail = null; render(); });
+      lk.addEventListener('click', () => { state.tab = 'settled'; state.detail = null; render(); });
       em.append(document.createTextNode('No open bets. ' + graded + ' graded bet' + (graded === 1 ? ' is' : 's are') + ' under '), lk, document.createTextNode('.'));
     }
     st.appendChild(em);
@@ -298,11 +301,11 @@ function renderToday(s) {
 }
 
 function renderBets(s) {
-  const h = el('header', 'head col'); h.append(el('h1', 'title', 'Bets'), el('span', 'sub', 'All paper bets, latest tip first'));
-  s.append(h, leagueChips(), banners(true));
+  const h = el('header', 'head col'); h.append(el('h1', 'title', 'Settled'), el('span', 'sub', 'Graded paper bets, latest tip first'));
+  s.append(h, leagueChips());
   const st = el('div', 'stack tight');
-  const list = state.bets.filter(inLeague).slice().reverse();
-  if (!list.length) st.appendChild(el('p', 'empty', 'No bets yet.'));
+  const list = state.bets.filter((b) => !nul(b.result) && inLeague(b)).slice().reverse();
+  if (!list.length) st.appendChild(el('p', 'empty', 'No settled bets yet.'));
   list.forEach((b) => st.appendChild(betCard(b)));
   s.appendChild(st);
 }
@@ -467,21 +470,26 @@ function renderAlerts(s) {
   n.appendChild(nb); st.appendChild(n);
   const sec = el('section', 'panel'); sec.style.padding = '4px 16px';
   for (const [t, d] of [['New bet decisions', 'Sent one hour before tip-off'], ['Line moves on pending bets', 'When the edge appears or disappears'], ['Injury changes on pending bets', 'From the official injury report'], ['Morning summary', 'Results, profit and CLV at 7:00 AM'], ['Data failures', 'A source is late and bets are paused']]) {
-    const l = el('label', 'sw'); const tx = el('span'); tx.append(el('div', 't', t), el('div', 'd', d + ' · ' + NA));
-    const cb = el('input'); cb.type = 'checkbox'; cb.disabled = true;
+    const l = el('label', 'sw'); const tx = el('span'); tx.append(el('div', 't', t), el('div', 'd', d));
+    const cb = el('input'); cb.type = 'checkbox';
+    const key = 'notif:' + t;
+    try { cb.checked = localStorage.getItem(key) === '1'; } catch (e) { /* storage blocked */ }
+    cb.addEventListener('change', () => { try { localStorage.setItem(key, cb.checked ? '1' : '0'); } catch (e) { /* storage blocked */ } });
     l.append(tx, cb); sec.appendChild(l);
   }
   st.appendChild(sec);
+  st.appendChild(el('p', 'small', 'Choices are saved on this phone. Push delivery is ' + NA + '.'));
   const so = el('button', 'signout', 'Sign out'); so.type = 'button';
   so.addEventListener('click', async () => { await sb.auth.signOut(); showLogin(); });
   st.appendChild(so);
   s.appendChild(st);
 }
 
-const TABS = [['today', 'Today'], ['bets', 'Bets'], ['results', 'Results'], ['alerts', 'Alerts']];
+const TABS = [['today', 'Today'], ['settled', 'Settled'], ['results', 'Results'], ['alerts', 'Alerts']];
 function renderTabs() {
   const n = $('tabs'); n.replaceChildren(); n.className = 'navbar';
-  const active = state.detail !== null ? 'bets' : state.tab;
+  const open = state.detail !== null ? state.bets.find((x) => x.bet_id === state.detail) : null;
+  const active = state.detail !== null ? (open && nul(open.result) ? 'today' : 'settled') : state.tab;
   for (const [k, label] of TABS) {
     const b = el('button', k === active ? 'on' : ''); b.type = 'button';
     b.append(icon(k), document.createTextNode(label));
@@ -545,10 +553,10 @@ function render() {
   renderTabs();
   if (state.detail !== null) renderDetail(s);
   else if (state.tab === 'results') renderResults(s);
-  else if (state.tab === 'bets') renderBets(s);
+  else if (state.tab === 'settled') renderBets(s);
   else if (state.tab === 'alerts') renderAlerts(s);
   else renderToday(s);
-  const rb = reminderBanners();
+  const rb = state.detail === null && state.tab === 'settled' ? null : reminderBanners();   // no reminder banners on Settled
   if (rb) s.prepend(rb);
   window.scrollTo(0, 0);
   splashHide();
