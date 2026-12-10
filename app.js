@@ -110,10 +110,11 @@ let timer = null;
 // accepts it in standalone/fullscreen; a rejection in a plain tab is ignored).
 try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('portrait').catch(() => {}); } catch (e) { /* unsupported */ }
 const LEAGUES = ['nba', 'ncaab', 'wnba', 'nfl'];
-// Bet status per league; the database view returns one constant for all leagues.
-function betStatus(league) {
-  if (league === 'nfl') return 'no bets yet: gate opens Dec 22 if the QB replay passes';
-  return 'betting paused (PO)';
+// Bet status per league comes from app_freshness.bet_selection: 'live' | 'paused' | 'off-season'.
+function betStatus(f) {
+  if (f.bet_selection === 'live') return 'betting live';
+  if (f.bet_selection === 'off-season') return 'off-season';
+  return 'betting paused: no recent bet run';
 }
 
 async function load() {
@@ -175,16 +176,16 @@ function reminderBanners() {
 }
 
 const freshFor = (byChip) => (byChip && state.league !== 'all' ? state.fresh.filter((f) => f.league === state.league) : state.fresh);
-// Per-league freshness banner, including "betting paused (PO)".
+// Per-league freshness banner, including the betting status.
 function banners(byChip) {
   const w = el('div', 'banners');
   for (const f of freshFor(byChip)) {
     const stale = (f.odds_age_min ?? 1e9) > 90;
-    const d = el('div', 'banner' + (f.bet_selection ? ' paused' : stale ? ' stale' : ''));
+    const d = el('div', 'banner' + (f.bet_selection === 'paused' ? ' paused' : stale && f.bet_selection !== 'off-season' ? ' stale' : ''));
     d.textContent = f.league.toUpperCase() + ': odds ' + (f.odds_age_min === null ? 'never' : fmtNum(f.odds_age_min, 0) + ' min old') +
       ', model ' + (f.prediction_age_min === null ? 'never' : fmtNum(f.prediction_age_min, 0) + ' min') +
       ', injuries ' + (f.injury_age_min === null ? 'never' : fmtNum(f.injury_age_min, 0) + ' min') +
-      ', next run ' + fmtTime(f.next_run_at) + (f.bet_selection ? ' - ' + betStatus(f.league) : '');
+      ', next run ' + fmtTime(f.next_run_at) + (f.bet_selection ? ' - ' + betStatus(f) : '');
     w.appendChild(d);
   }
   return w;
@@ -258,18 +259,19 @@ const inLeague = (b) => state.league === 'all' || b.league === state.league;
 
 function dataStatus() {
   const fr = freshFor(true);
-  const paused = fr.filter((f) => f.bet_selection);
-  if (paused.length) {
-    const po = paused.filter((f) => f.league !== 'nfl').map((f) => f.league.toUpperCase());
-    const parts = [];
-    if (po.length) parts.push('Paused (PO): ' + po.join(', '));
-    if (paused.some((f) => f.league === 'nfl')) parts.push('NFL: bets from Dec 22');
-    return [parts.join(' · '), 'neg'];
-  }
-  const stale = fr.filter((f) => (f.odds_age_min ?? 1e9) > 90);
-  if (stale.length) return ['Stale: ' + stale.map((f) => f.league.toUpperCase()).join(', '), 'neg'];
   if (!fr.length) return ['No freshness data', 'na'];
-  return ['All sources fresh', 'blue'];
+  const names = (arr) => arr.map((f) => f.league.toUpperCase()).join(', ');
+  const live = fr.filter((f) => f.bet_selection === 'live');
+  const off = fr.filter((f) => f.bet_selection === 'off-season');
+  const paused = fr.filter((f) => f.bet_selection === 'paused');
+  const stale = live.filter((f) => (f.odds_age_min ?? 1e9) > 90);
+  const parts = [];
+  if (live.length) parts.push('Live: ' + names(live));
+  if (paused.length) parts.push('Paused: ' + names(paused));
+  if (stale.length) parts.push('Stale odds: ' + names(stale));
+  if (off.length) parts.push('Off-season: ' + names(off));
+  const bad = paused.length || stale.length;
+  return [parts.join(' · '), bad ? 'neg' : live.length ? 'pos' : 'na'];
 }
 
 function renderToday(s) {
@@ -281,7 +283,7 @@ function renderToday(s) {
   if (Array.isArray(state.games)) {
     const gr = state.games.filter((g) => state.league === 'all' || g.league === state.league);
     const tot = gr.reduce((a, g) => a + Number(g.games_today || 0), 0), sch = gr.reduce((a, g) => a + Number(g.games_scheduled || 0), 0);
-    c1.append(el('span', 'small', 'Games today'), el('span', 'big', tot), el('span', 'small', sch + ' still scheduled'));
+    c1.append(el('span', 'small', 'Games today'), el('span', 'big', tot), el('span', 'small', sch + ' not started yet'));
     if (state.league === 'all' && gr.length > 1) c1.appendChild(el('span', 'small', gr.map((g) => String(g.league).toUpperCase() + ' ' + Number(g.games_today || 0) + ' (' + Number(g.games_scheduled || 0) + ')').join(' · ')));
   } else c1.append(el('span', 'small', 'Games'), el('span', 'na', 'not available yet'));
   const c2 = el('div'); c2.append(el('span', 'small', 'Bets flagged'), el('span', 'big acctxt', dk.length));
