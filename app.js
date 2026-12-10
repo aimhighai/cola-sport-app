@@ -46,10 +46,13 @@ function modelText(b) {
   if (m === 0) return 'Model: even game';
   return 'Model: ' + ((m < 0 ? b.home_name : b.away_name) || '?') + ' by ' + fmtNum(Math.abs(m), 1);
 }
+const pctText = (p) => fmtNum(Number(p) * 100, 1) + '%';
+const BLEND_FIXED_UTC = Date.UTC(2026, 11, 11); // bets decided before this carry the 50/50 blend in p_model
+const isBlended = (b) => b.as_of && new Date(b.as_of).getTime() < BLEND_FIXED_UTC;
 const chanceText = (b) => {
   if (nul(b.p_model)) return null;
   const team = b.bet_kind === 'prop' || b.market === 'total' || b.side === 'over' || b.side === 'under' ? null : (b.side === 'home' ? b.home_name : b.side === 'away' ? b.away_name : b.side);
-  const pct = Math.round(Number(b.p_model) * 100) + '%';
+  const pct = pctText(b.p_model);
   return b.market === 'moneyline' && team ? 'Model: ' + team + ' wins ' + pct + ' of the time.' : 'Model: this bet wins ' + pct + ' of the time.';
 };
 const fmtTime = (t) => (t ? new Date(t).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }) : '-');
@@ -413,26 +416,43 @@ function parseInputs(x) {
   return x && typeof x === 'object' ? x : null;
 }
 const isNum = (v) => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
-function ratingsText(inp, b) {
+// Returns an array of short lines, or null. Team rating keys come from the ratings-v1 inputs.
+function ratingsLines(inp, b) {
   if (!inp) return null;
   const team = (t) => t && isNum(t.off_rtg) && isNum(t.def_rtg) && isNum(t.pace)
     ? 'scores ' + fmtNum(t.off_rtg, 1) + ', allows ' + fmtNum(t.def_rtg, 1) + ' per 100 possessions, pace ' + fmtNum(t.pace, 1) : null;
   const h = team(inp.home), a = team(inp.away);
   if (h && a) {
-    let t = 'Home ' + h + '. Away ' + a + '.';
-    if (isNum(inp.S_h) && isNum(inp.S_a)) t += ' Expected score ' + fmtNum(inp.S_h, 1) + ' home, ' + fmtNum(inp.S_a, 1) + ' away.';
-    if (inp.ratings_as_of) t += ' Ratings as of ' + String(inp.ratings_as_of).slice(0, 10) + '.';
-    return t;
+    const out = ['Home' + (b.home_name ? ' (' + b.home_name + ')' : '') + ' ' + h, 'Away' + (b.away_name ? ' (' + b.away_name + ')' : '') + ' ' + a];
+    let t = '';
+    if (isNum(inp.S_h) && isNum(inp.S_a)) t += 'Expected score ' + fmtNum(inp.S_h, 1) + ' home, ' + fmtNum(inp.S_a, 1) + ' away';
+    if (inp.ratings_as_of) t += (t ? ' · ' : '') + 'ratings as of ' + String(inp.ratings_as_of).slice(0, 10);
+    if (t) out.push(t);
+    return out;
   }
   if (isNum(inp.home_elo) && isNum(inp.away_elo)) {
     let t = 'Strength rating: home ' + fmtNum(inp.home_elo, 0) + ', away ' + fmtNum(inp.away_elo, 0) + ' (higher is stronger).';
     if (inp.elo_as_of) t += ' As of ' + String(inp.elo_as_of).slice(0, 10) + '.';
-    return t;
+    return [t];
   }
   return null;
 }
-function availText(inp) {
-  if (!inp || !inp.availability_status) return null;
+function marginTotalText(b) {
+  const parts = [];
+  const m = nul(b.mu_margin) ? (nul(b.fair_spread_home) ? null : -Number(b.fair_spread_home)) : Number(b.mu_margin); // home margin
+  if (m !== null) {
+    const r = Number(m.toFixed(1));
+    parts.push(r === 0 ? 'even game' : ((r > 0 ? b.home_name : b.away_name) || '?') + ' by ' + fmtNum(Math.abs(r), 1));
+  }
+  if (!nul(b.mu_total)) parts.push('total ' + fmtNum(b.mu_total, 1));
+  return parts.length ? parts.join(' · ') : null;
+}
+function availText(inp, b) {
+  if (!inp || !inp.availability_status) {
+    const lg = String(b.league || '').toLowerCase();
+    if (lg === 'ncaab') return 'Not used for college basketball';
+    return inp ? 'Not used by the model for ' + (lg ? lg.toUpperCase() : 'this league') : null;
+  }
   const words = { ok: 'Injury and lineup reports applied', fetch_stale: 'Reports too old, not applied', no_coefficient: 'No adjustment available, not applied', error: 'Report check failed, not applied', missing: 'No report, not applied' };
   const st = String(inp.availability_status);
   let t = words[st] || 'Not applied (' + st.replace(/_/g, ' ') + ')';
@@ -440,6 +460,14 @@ function availText(inp) {
   const n = Array.isArray(inp.top_missing) ? inp.top_missing.length : 0;
   if (n) t += '. ' + n + ' key player' + (n === 1 ? '' : 's') + ' out or limited (names under injuries below)';
   return t + '.';
+}
+
+// Opening line from app_line_now.open_* (pending bets only). Column absent = view not migrated yet.
+function openText(b, ln) {
+  if (!ln) return '-';
+  if (!('open_line' in ln)) return null;
+  if (nul(ln.open_price) && nul(ln.open_line)) return 'none stored';
+  return (nul(ln.open_line) ? 'ML' : fmtLine(ln.open_line)) + ' ' + fmtPrice(ln.open_price);
 }
 
 // ---- Bet detail (EV appears only here) ----
@@ -471,19 +499,28 @@ function renderDetail(s) {
 
   const why = el('section', 'panel pstack');
   why.appendChild(el('h2', '', 'Where the model number comes from'));
-  const row = (k, v) => { const d = el('div', 'line'); const vs = el('span'); if (nul(v)) vs.appendChild(naSpan()); else vs.textContent = v; d.append(el('span', '', k), vs); return d; };
+  // One layout for every row: small muted label on its own line, value(s) below, full width, left-aligned.
+  const row = (k, v) => {
+    const d = el('div', 'drow'); d.appendChild(el('div', 'dk', k));
+    const lines = Array.isArray(v) ? v : [v];
+    for (const x of lines) { const vs = el('div', 'dv'); if (nul(x)) vs.appendChild(naSpan()); else vs.textContent = x; d.appendChild(vs); }
+    return d;
+  };
   const inp = parseInputs(b.inputs);
-  why.append(row('Team ratings', ratingsText(inp, b)), row('Availability (injuries, lineups)', availText(inp)), row('Rest and travel', 'Not used by the model'));
-  const tot = row('Model margin / total', (nul(b.mu_margin) ? '-' : fmtNum(b.mu_margin)) + ' / ' + (nul(b.mu_total) ? '-' : fmtNum(b.mu_total)));
-  tot.classList.add('tot'); why.appendChild(tot);
-  why.appendChild(row('Market p', nul(b.p_market) ? '-' : fmtNum(b.p_market, 4)));
+  // NBA ratings-v1-av rows carry no team ratings; the view's base_inputs hold the linked ratings-v1 inputs (may be absent).
+  const rat = ratingsLines(inp, b) || ratingsLines(parseInputs(b.base_inputs), b);
+  why.append(row('Team ratings', rat), row('Availability (injuries, lineups)', availText(inp, b)), row('Rest and travel', 'Not used by the model'));
+  why.appendChild(row('Model margin and total', marginTotalText(b)));
+  const chances = [(nul(b.p_model) ? 'Our chance -' : 'Our chance ' + pctText(b.p_model)) + ' · DraftKings chance ' + (nul(b.p_market) ? '-' : pctText(b.p_market))];
+  if (isBlended(b)) chances.push('(blended with DraftKings; before Dec 10 fix)');
+  why.appendChild(row('Chances', chances));
   if (!nul(b.prop_mu)) why.appendChild(row('Prop mean / sd / p(yes)', fmtNum(b.prop_mu) + ' / ' + fmtNum(b.prop_sd) + ' / ' + fmtNum(b.prop_p_yes, 4)));
   st.appendChild(why);
 
   const mv = el('section', 'panel pstack');
   mv.appendChild(el('h2', '', 'Line movement'));
   const g3 = el('div', 'grid3');
-  g3.append(mk3('Open', null), mk3('Now', ln ? fmtLine(ln.now_line) + ' ' + fmtPrice(ln.now_price) : '-'),
+  g3.append(mk3('Open', openText(b, ln)), mk3('Now', ln ? fmtLine(ln.now_line) + ' ' + fmtPrice(ln.now_price) : '-'),
     mk3('Close', nul(b.close_line) ? 'pending' : fmtLine(b.close_line) + ' ' + fmtPrice(b.close_price)));
   mv.appendChild(g3);
   mv.appendChild(el('div', 'small', 'Bet at ' + (nul(b.line) ? 'ML' : fmtLine(b.line)) + ' ' + fmtPrice(b.price) + (ln ? '; now as of ' + fmtTime(ln.now_as_of) : '') + '. Closing line value is graded at tip-off.'));
