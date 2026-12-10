@@ -52,7 +52,7 @@ const chanceText = (b) => {
   const pct = Math.round(Number(b.p_model) * 100) + '%';
   return b.market === 'moneyline' && team ? 'Model: ' + team + ' wins ' + pct + ' of the time.' : 'Model: this bet wins ' + pct + ' of the time.';
 };
-const fmtTime = (t) => (t ? new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }) : '-');
+const fmtTime = (t) => (t ? new Date(t).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }) : '-');
 
 function countdown(t) {
   const ms = new Date(t) - Date.now();
@@ -103,7 +103,12 @@ function col(gap) { const d = el('div'); d.style.cssText = 'display:flex;flex-di
 
 let state = { tab: 'today', league: 'all', bets: [], lineNow: {}, injuries: {}, results: [], fresh: [], detail: null };
 let timer = null;
-const LEAGUES = ['nba', 'ncaab', 'wnba'];
+const LEAGUES = ['nba', 'ncaab', 'wnba', 'nfl'];
+// Bet status per league; the database view returns one constant for all leagues.
+function betStatus(league) {
+  if (league === 'nfl') return 'no bets yet: gate opens Dec 22 if the QB replay passes';
+  return 'betting paused (PO)';
+}
 
 async function load() {
   const [bets, lines, inj, res, fresh] = await Promise.all([
@@ -135,7 +140,7 @@ function banners(byChip) {
     d.textContent = f.league.toUpperCase() + ': odds ' + (f.odds_age_min === null ? 'never' : fmtNum(f.odds_age_min, 0) + ' min old') +
       ', model ' + (f.prediction_age_min === null ? 'never' : fmtNum(f.prediction_age_min, 0) + ' min') +
       ', injuries ' + (f.injury_age_min === null ? 'never' : fmtNum(f.injury_age_min, 0) + ' min') +
-      ', next run ' + fmtTime(f.next_run_at) + (f.bet_selection ? ' - ' + f.bet_selection : '');
+      ', next run ' + fmtTime(f.next_run_at) + (f.bet_selection ? ' - ' + betStatus(f.league) : '');
     w.appendChild(d);
   }
   return w;
@@ -189,14 +194,12 @@ function leagueChips() {
   const extra = [...new Set(state.bets.map((b) => b.league))].filter((x) => !LEAGUES.includes(x));
   for (const lg of ['all', ...LEAGUES, ...extra]) {
     const b = el('button', 'chip' + (state.league === lg ? ' on' : ''));
-    if (lg !== 'all') b.appendChild(icon('basketball', 16));
+    if (lg !== 'all') b.appendChild(icon(lg === 'nfl' ? 'football' : 'basketball', 16));
     b.appendChild(el('span', null, lg === 'all' ? 'All' : lg.toUpperCase()));
     b.type = 'button';
     b.addEventListener('click', () => { state.league = lg; render(); });
     n.appendChild(b);
   }
-  const soon = el('button', 'chip soon'); soon.append(icon('football', 16), el('span', null, 'NFL soon')); soon.type = 'button'; soon.disabled = true;
-  n.appendChild(soon);
   return n;
 }
 const inLeague = (b) => state.league === 'all' || b.league === state.league;
@@ -204,7 +207,13 @@ const inLeague = (b) => state.league === 'all' || b.league === state.league;
 function dataStatus() {
   const fr = freshFor(true);
   const paused = fr.filter((f) => f.bet_selection);
-  if (paused.length) return ['Betting paused (PO): ' + paused.map((f) => f.league.toUpperCase()).join(', '), 'neg'];
+  if (paused.length) {
+    const po = paused.filter((f) => f.league !== 'nfl').map((f) => f.league.toUpperCase());
+    const parts = [];
+    if (po.length) parts.push('Paused (PO): ' + po.join(', '));
+    if (paused.some((f) => f.league === 'nfl')) parts.push('NFL: bets from Dec 22');
+    return [parts.join(' · '), 'neg'];
+  }
   const stale = fr.filter((f) => (f.odds_age_min ?? 1e9) > 90);
   if (stale.length) return ['Stale: ' + stale.map((f) => f.league.toUpperCase()).join(', '), 'neg'];
   if (!fr.length) return ['No freshness data', 'na'];
@@ -228,7 +237,18 @@ function renderToday(s) {
   const sh = el('div', 'sechead'); sh.append(el('h2', '', 'Pending at DraftKings (' + dk.length + ')'), el('span', 'small', 'Sorted by tip-off'));
   s.appendChild(sh);
   const st = el('div', 'stack tight');
-  if (!dk.length) st.appendChild(el('p', 'empty', 'No pending DraftKings bets.'));
+  if (!pending.length) {
+    const graded = state.bets.filter((b) => !nul(b.result) && inLeague(b)).length;
+    const em = el('p', 'empty');
+    if (!graded) em.textContent = 'No bets yet.';
+    else {
+      const lk = el('button', '', 'Bets');
+      lk.style.cssText = 'background:none;border:0;padding:0;color:var(--acc);text-decoration:underline;font:inherit';
+      lk.addEventListener('click', () => { state.tab = 'bets'; state.detail = null; render(); });
+      em.append(document.createTextNode('No open bets. ' + graded + ' graded bet' + (graded === 1 ? ' is' : 's are') + ' under '), lk, document.createTextNode('.'));
+    }
+    st.appendChild(em);
+  } else if (!dk.length) st.appendChild(el('p', 'empty', 'No pending DraftKings bets.'));
   dk.forEach((b) => st.appendChild(betCard(b)));
   if (other.length) {
     const h2 = el('div', 'sechead'); h2.style.padding = '8px 0 0'; h2.appendChild(el('h2', '', 'Other books - not your price (' + other.length + ')'));
