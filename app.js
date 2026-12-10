@@ -68,7 +68,12 @@ function col(gap) { const d = el('div'); d.style.cssText = 'display:flex;flex-di
 
 let state = { tab: 'today', league: 'all', bets: [], lineNow: {}, injuries: {}, results: [], fresh: [], detail: null };
 let timer = null;
-const LEAGUES = ['nba', 'ncaab', 'wnba'];
+const LEAGUES = ['nba', 'ncaab', 'wnba', 'nfl'];
+// Bet status per league; the database view returns one constant for all leagues.
+function betStatus(league) {
+  if (league === 'nfl') return 'no bets yet: gate opens Dec 22 if the QB replay passes';
+  return 'betting paused (PO)';
+}
 
 async function load() {
   const [bets, lines, inj, res, fresh] = await Promise.all([
@@ -99,7 +104,7 @@ function banners() {
     d.textContent = f.league.toUpperCase() + ': odds ' + (f.odds_age_min === null ? 'never' : fmtNum(f.odds_age_min, 0) + ' min old') +
       ', model ' + (f.prediction_age_min === null ? 'never' : fmtNum(f.prediction_age_min, 0) + ' min') +
       ', injuries ' + (f.injury_age_min === null ? 'never' : fmtNum(f.injury_age_min, 0) + ' min') +
-      ', next run ' + fmtTime(f.next_run_at) + (f.bet_selection ? ' - ' + f.bet_selection : '');
+      ', next run ' + fmtTime(f.next_run_at) + (f.bet_selection ? ' - ' + betStatus(f.league) : '');
     w.appendChild(d);
   }
   return w;
@@ -158,21 +163,25 @@ function leagueChips() {
   const extra = [...new Set(state.bets.map((b) => b.league))].filter((x) => !LEAGUES.includes(x));
   for (const lg of ['all', ...LEAGUES, ...extra]) {
     const b = el('button', 'chip' + (state.league === lg ? ' on' : ''));
-    if (lg !== 'all') b.appendChild(icon('basketball', 16));
+    if (lg !== 'all') b.appendChild(icon(lg === 'nfl' ? 'football' : 'basketball', 16));
     b.appendChild(el('span', null, lg === 'all' ? 'All' : lg.toUpperCase()));
     b.type = 'button';
     b.addEventListener('click', () => { state.league = lg; render(); });
     n.appendChild(b);
   }
-  const soon = el('button', 'chip soon'); soon.append(icon('football', 16), el('span', null, 'NFL soon')); soon.type = 'button'; soon.disabled = true;
-  n.appendChild(soon);
   return n;
 }
 const inLeague = (b) => state.league === 'all' || b.league === state.league;
 
 function dataStatus() {
   const paused = state.fresh.filter((f) => f.bet_selection);
-  if (paused.length) return ['Betting paused (PO): ' + paused.map((f) => f.league.toUpperCase()).join(', '), 'neg'];
+  if (paused.length) {
+    const po = paused.filter((f) => f.league !== 'nfl').map((f) => f.league.toUpperCase());
+    const parts = [];
+    if (po.length) parts.push('Paused (PO): ' + po.join(', '));
+    if (paused.some((f) => f.league === 'nfl')) parts.push('NFL: bets from Dec 22');
+    return [parts.join(' · '), 'neg'];
+  }
   const stale = state.fresh.filter((f) => (f.odds_age_min ?? 1e9) > 90);
   if (stale.length) return ['Stale: ' + stale.map((f) => f.league.toUpperCase()).join(', '), 'neg'];
   if (!state.fresh.length) return ['No freshness data', 'na'];
