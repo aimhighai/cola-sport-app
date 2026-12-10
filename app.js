@@ -218,7 +218,8 @@ function betCard(b) {
   return c;
 }
 
-function todayHeader() {
+// One shared app header (Cola-Picks logo, date, mode, alerts bell) rendered by render() above every view.
+function appHeader() {
   const h = el('header', 'head');
   const l = col();
   const logo = el('h1', 'logo'); logo.append('Cola', el('b', '', '-'), 'Picks');
@@ -268,7 +269,6 @@ function dataStatus() {
 }
 
 function renderToday(s) {
-  s.appendChild(todayHeader());
   s.appendChild(leagueChips());
   const pending = state.bets.filter((b) => nul(b.result) && inLeague(b));
   const dk = pending.filter((b) => b.is_draftkings), other = pending.filter((b) => !b.is_draftkings);
@@ -600,6 +600,7 @@ function render() {
   s.replaceChildren();
   $('tabs').hidden = false;
   renderTabs();
+  s.appendChild(appHeader());
   if (state.detail !== null) renderDetail(s);
   else if (state.tab === 'results') renderResults(s);
   else if (state.tab === 'settled') renderBets(s);
