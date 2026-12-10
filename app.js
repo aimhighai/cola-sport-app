@@ -3,6 +3,8 @@
 const SUPABASE_URL = 'https://rmxzzpovhfflhmgnlehx.supabase.co';
 const ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJteHp6cG92aGZmbGhtZ25sZWh4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwNzMyMDYsImV4cCI6MjExMTY0OTIwNn0.MNczKO_D1DDeViKn4WSeZyiznLDZRBRBtIu2sqVGodg'; // public anon key (role anon), safe to ship
 const GATE_N = 1000;
+const BANKROLL_USD = 10000; // paper bankroll; 1 unit = 1% = $100
+const UNIT_USD = BANKROLL_USD / 100;
 const sb = window.supabase.createClient(SUPABASE_URL, ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
 
 const $ = (id) => document.getElementById(id);
@@ -17,6 +19,39 @@ const fmtNum = (v, d = 2) => (v === null || v === undefined ? '-' : Number(v).to
 const fmtSigned = (v, d = 2) => (v === null || v === undefined ? '-' : (Number(v) > 0 ? '+' : '') + Number(v).toFixed(d));
 const sign = (v) => (Number(v) > 0 ? 'pos' : Number(v) < 0 ? 'neg' : '');
 const fmtLine = (v) => (v === null || v === undefined ? '' : (Number(v) > 0 ? '+' : '') + Number(v));
+const usd = (v) => '$' + Math.round(Math.abs(Number(v))).toLocaleString('en-US');
+const usdSigned = (v) => (Math.round(Number(v)) > 0 ? '+' : Math.round(Number(v)) < 0 ? '-' : '') + usd(v);
+const stakeUsd = (b) => usd(Number(b.stake_units) * UNIT_USD);
+// Plain-words outcome: Won $X (profit), Lost $X (stake), Push.
+function outcomeText(b) {
+  if (b.result === 'win') return 'Won ' + usd(Number(b.staked_units) * UNIT_USD);
+  if (b.result === 'loss') return 'Lost ' + stakeUsd(b);
+  if (b.result) return 'Push';
+  return null;
+}
+function fairAmerican(p) {
+  p = Number(p);
+  if (!(p > 0 && p < 1)) return null;
+  const a = p >= 0.5 ? -100 * p / (1 - p) : 100 * (1 - p) / p;
+  return fmtPrice(Math.round(a));
+}
+const statName = (m) => String(m || '').replace(/^(player|prop)_/, '').replace(/_/g, ' ');
+// Model's number in the bet's own market, in plain words.
+function modelText(b) {
+  if (b.bet_kind === 'prop') return nul(b.prop_mu) ? null : 'Model: ' + fmtNum(b.prop_mu, 1) + ' ' + statName(b.market);
+  if (b.market === 'total' || b.side === 'over' || b.side === 'under') return nul(b.fair_total) ? null : 'Model total ' + fmtNum(b.fair_total, 1);
+  if (b.market === 'moneyline') { const f = fairAmerican(b.p_model); return f === null ? null : 'Fair price ' + f + ', taken at ' + fmtPrice(b.price); }
+  if (nul(b.fair_spread_home)) return null;
+  const m = Number(Number(b.fair_spread_home).toFixed(1));
+  if (m === 0) return 'Model: even game';
+  return 'Model: ' + ((m < 0 ? b.home_name : b.away_name) || '?') + ' by ' + fmtNum(Math.abs(m), 1);
+}
+const chanceText = (b) => {
+  if (nul(b.p_model)) return null;
+  const team = b.bet_kind === 'prop' || b.market === 'total' || b.side === 'over' || b.side === 'under' ? null : (b.side === 'home' ? b.home_name : b.side === 'away' ? b.away_name : b.side);
+  const pct = Math.round(Number(b.p_model) * 100) + '%';
+  return b.market === 'moneyline' && team ? 'Model: ' + team + ' wins ' + pct + ' of the time.' : 'Model: this bet wins ' + pct + ' of the time.';
+};
 const fmtTime = (t) => (t ? new Date(t).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }) : '-');
 
 function countdown(t) {
@@ -95,10 +130,11 @@ async function load() {
   state.fresh = fresh.data;
 }
 
+const freshFor = (byChip) => (byChip && state.league !== 'all' ? state.fresh.filter((f) => f.league === state.league) : state.fresh);
 // Per-league freshness banner, including "betting paused (PO)".
-function banners() {
+function banners(byChip) {
   const w = el('div', 'banners');
-  for (const f of state.fresh) {
+  for (const f of freshFor(byChip)) {
     const stale = (f.odds_age_min ?? 1e9) > 90;
     const d = el('div', 'banner' + (f.bet_selection ? ' paused' : stale ? ' stale' : ''));
     d.textContent = f.league.toUpperCase() + ': odds ' + (f.odds_age_min === null ? 'never' : fmtNum(f.odds_age_min, 0) + ' min old') +
@@ -110,11 +146,6 @@ function banners() {
   return w;
 }
 
-function fairText(b) {
-  if (b.market === 'total' || b.side === 'over' || b.side === 'under') return nul(b.fair_total) ? null : fmtNum(b.fair_total, 1);
-  if (b.bet_kind === 'prop') return nul(b.prop_mu) ? null : fmtNum(b.prop_mu, 1);
-  return nul(b.fair_spread_home) ? null : 'Home ' + fmtLine(Number(Number(b.fair_spread_home).toFixed(1)));
-}
 const marketText = (b) => ((b.side === 'over' || b.side === 'under') && b.bet_kind !== 'prop' ? (b.side === 'over' ? 'Over ' : 'Under ') + (nul(b.line) ? '' : Number(b.line)) : pickText(b)) + ' ' + fmtPrice(b.price);
 const mk3 = (k, v) => { const d = el('div'); d.append(el('div', 'k', k)); const x = el('div', 'v'); if (nul(v)) x.appendChild(naSpan()); else x.textContent = v; d.appendChild(x); return d; };
 
@@ -130,15 +161,15 @@ function betCard(b) {
   c.appendChild(top);
   c.appendChild(el('div', 'name', matchup(b)));
   const g = el('div', 'grid3');
-  const f = fairText(b);
-  g.append(mk3('Market', marketText(b) + (b.is_draftkings ? '' : ' ' + b.book)), mk3('Fair line', f === null ? '-' : f), mk3('Stake', b.stake_units + 'u'));
+  const f = modelText(b);
+  g.append(mk3('Market', marketText(b) + (b.is_draftkings ? '' : ' ' + b.book)), mk3('Model', f === null ? '-' : f), mk3('Stake', stakeUsd(b)));
   c.appendChild(g);
   const foot = el('div', 'small');
   foot.style.marginTop = '8px';
   const ln = state.lineNow[b.bet_id];
   const cd = el('span', 'cd', b.result ? '' : countdown(b.tip_utc));
   cd.dataset.tip = b.tip_utc;
-  let status = b.result ? 'graded ' + fmtSigned(b.flat_units) + ' flat u' : (b.game_status || 'pending');
+  let status = b.result ? outcomeText(b) : (b.game_status || 'pending');
   if (!b.result && ln && ln.now_price !== null && (ln.now_line !== ln.bet_line || ln.now_price !== ln.bet_price)) status += ' | now ' + fmtLine(ln.now_line) + ' ' + fmtPrice(ln.now_price);
   foot.append(cd, document.createTextNode((b.result ? '' : ' · ') + status));
   c.appendChild(foot);
@@ -174,7 +205,8 @@ function leagueChips() {
 const inLeague = (b) => state.league === 'all' || b.league === state.league;
 
 function dataStatus() {
-  const paused = state.fresh.filter((f) => f.bet_selection);
+  const fr = freshFor(true);
+  const paused = fr.filter((f) => f.bet_selection);
   if (paused.length) {
     const po = paused.filter((f) => f.league !== 'nfl').map((f) => f.league.toUpperCase());
     const parts = [];
@@ -182,9 +214,9 @@ function dataStatus() {
     if (paused.some((f) => f.league === 'nfl')) parts.push('NFL: bets from Dec 22');
     return [parts.join(' · '), 'neg'];
   }
-  const stale = state.fresh.filter((f) => (f.odds_age_min ?? 1e9) > 90);
+  const stale = fr.filter((f) => (f.odds_age_min ?? 1e9) > 90);
   if (stale.length) return ['Stale: ' + stale.map((f) => f.league.toUpperCase()).join(', '), 'neg'];
-  if (!state.fresh.length) return ['No freshness data', 'na'];
+  if (!fr.length) return ['No freshness data', 'na'];
   return ['All sources fresh', 'blue'];
 }
 
@@ -201,7 +233,7 @@ function renderToday(s) {
   c3.append(el('span', 'small', 'Data status'), dv);
   sum.append(c1, c2, c3);
   s.appendChild(sum);
-  s.appendChild(banners());
+  s.appendChild(banners(true));
   const sh = el('div', 'sechead'); sh.append(el('h2', '', 'Pending at DraftKings (' + dk.length + ')'), el('span', 'small', 'Sorted by tip-off'));
   s.appendChild(sh);
   const st = el('div', 'stack tight');
@@ -229,7 +261,7 @@ function renderToday(s) {
 
 function renderBets(s) {
   const h = el('header', 'head col'); h.append(el('h1', 'title', 'Bets'), el('span', 'sub', 'All paper bets, latest tip first'));
-  s.append(h, leagueChips(), banners());
+  s.append(h, leagueChips(), banners(true));
   const st = el('div', 'stack tight');
   const list = state.bets.filter(inLeague).slice().reverse();
   if (!list.length) st.appendChild(el('p', 'empty', 'No bets yet.'));
@@ -237,7 +269,7 @@ function renderBets(s) {
   s.appendChild(st);
 }
 
-// ---- Results: DraftKings-only flat 1-unit record leads; other books apart; staked units and CLV second ----
+// ---- Results: DraftKings-only dollar profit from staked units leads; other books apart; CLV second ----
 function agg(rows) {
   const a = { n: 0, wins: 0, losses: 0, pushes: 0, pending: 0, flat: 0, staked: 0, clvW: 0, clvN: 0 };
   for (const r of rows) {
@@ -263,23 +295,23 @@ function gateBar(n) {
 function leagueRow(lg, a) {
   const row = el('div', 'lrow');
   const r1 = el('div', 'r1');
-  r1.append(el('span', '', lg.toUpperCase()), el('span', sign(a.flat), fmtSigned(a.flat) + ' u'), el('span', '', a.wins + '-' + a.losses + '-' + a.pushes), el('span', '', 'n ' + a.n));
+  r1.append(el('span', '', lg.toUpperCase()), el('span', sign(a.staked), usdSigned(a.staked * UNIT_USD)), el('span', '', a.wins + '-' + a.losses + '-' + a.pushes), el('span', '', 'n ' + a.n));
   row.appendChild(r1);
   const gt = el('div', 'r2', 'n ' + a.n + ' / ' + GATE_N.toLocaleString('en-US') + ' toward the gate · pending ' + a.pending);
   row.appendChild(gt);
   const bar = gateBar(a.n); bar.style.marginTop = '6px'; row.appendChild(bar);
   if (a.flat < 0 && a.n > 0) row.appendChild(el('div', 'loser', 'The model is losing.'));
-  row.appendChild(el('div', 'r2', 'Second: staked ' + fmtSigned(a.staked) + ' u · avg CLV ' + (a.clv === null ? '-' : fmtSigned(a.clv, 4))));
+  row.appendChild(el('div', 'r2', 'Second: avg CLV ' + (a.clv === null ? '-' : fmtSigned(a.clv, 4))));
   return row;
 }
 function tableHead() {
   const row = el('div', 'lrow hd'); const r1 = el('div', 'r1');
-  r1.append(el('span', '', 'League'), el('span', '', 'Flat 1u'), el('span', '', 'W-L-P'), el('span', '', 'Bets'));
+  r1.append(el('span', '', 'League'), el('span', '', 'Profit'), el('span', '', 'W-L-P'), el('span', '', 'Bets'));
   row.appendChild(r1); return row;
 }
 
 function renderResults(s) {
-  const h = el('header', 'head col'); h.append(el('h1', 'title', 'Results'), el('span', 'sub', 'DraftKings, flat 1 unit per bet'));
+  const h = el('header', 'head col'); h.append(el('h1', 'title', 'Results'), el('span', 'sub', 'DraftKings paper bets, $' + BANKROLL_USD.toLocaleString('en-US') + ' bankroll'));
   s.append(h, banners());
   const st = el('div', 'stack');
   const dk = totalOf('draftkings');
@@ -294,7 +326,7 @@ function renderResults(s) {
   st.appendChild(gate);
   const tiles = el('section', 'tiles'); tiles.style.padding = '0';
   const tile = (k, v, cls) => { const d = el('div', 'tile'); d.appendChild(el('div', 'small', k)); const b = el('div', 'big ' + (cls || '')); if (v === null) b.appendChild(el('span', 'na', NA)); else b.textContent = v; d.appendChild(b); return d; };
-  tiles.append(tile('Flat units', fmtSigned(dk.flat), sign(dk.flat)), tile('Avg CLV', dk.clv === null ? '-' : fmtSigned(dk.clv, 4), 'blue'), tile('Paper ROI', null));
+  tiles.append(tile('Profit', usdSigned(dk.staked * UNIT_USD), sign(dk.staked)), tile('Avg CLV', dk.clv === null ? '-' : fmtSigned(dk.clv, 4), 'blue'), tile('Paper ROI', null));
   st.appendChild(tiles);
   const lg = el('section', 'panel');
   lg.appendChild(el('h2', '', 'By league (DraftKings)'));
@@ -341,14 +373,14 @@ function renderDetail(s) {
   const bp = el('div', 'bigpick'); bp.append(pickText(b) + ' ', el('span', '', fmtPrice(b.price)));
   const bk = el('div', 'sub', b.is_draftkings ? 'Best price at DraftKings' : b.book + ' - not your price');
   const g = el('div', 'grid2');
-  g.append(kv('Fair line', fairText(b)), kv('Win probability (model)', nul(b.p_model) ? null : fmtNum(Number(b.p_model) * 100, 1) + '%'),
+  g.append(kv('Model', chanceText(b)), kv('Model number', modelText(b)),
     kv('Expected value', nul(b.ev) ? null : fmtSigned(Number(b.ev) * 100, 1) + '%', 'acctxt'),
-    kv('Stake', b.stake_units + ' u (' + fmtNum(Number(b.stake_frac) * 100, 2) + '% bankroll)'));
+    kv('Stake', stakeUsd(b) + ' (' + fmtNum(Number(b.stake_frac) * 100, 2) + '% of $' + BANKROLL_USD.toLocaleString('en-US') + ')'));
   main.append(r0, bp, bk, g);
   st.appendChild(main);
 
   const why = el('section', 'panel pstack');
-  why.appendChild(el('h2', '', 'Where the fair line comes from'));
+  why.appendChild(el('h2', '', 'Where the model number comes from'));
   const row = (k, v) => { const d = el('div', 'line'); const vs = el('span'); if (nul(v)) vs.appendChild(naSpan()); else vs.textContent = v; d.append(el('span', '', k), vs); return d; };
   why.append(row('Team ratings', null), row('Availability (injuries, lineups)', null), row('Rest and travel', null));
   const tot = row('Model margin / total', (nul(b.mu_margin) ? '-' : fmtNum(b.mu_margin)) + ' / ' + (nul(b.mu_total) ? '-' : fmtNum(b.mu_total)));
@@ -369,8 +401,7 @@ function renderDetail(s) {
   const rs = el('section', 'panel pstack');
   rs.appendChild(el('h2', '', 'Result'));
   const g4 = el('div', 'grid2');
-  g4.append(kv('Result', b.result || 'pending'), kv('Score', nul(b.home_score) ? '-' : b.away_score + ' - ' + b.home_score),
-    kv('Flat units', fmtSigned(b.flat_units), sign(b.flat_units)), kv('Staked units', fmtSigned(b.staked_units), sign(b.staked_units)),
+  g4.append(kv('Result', outcomeText(b) || 'pending'), kv('Score', nul(b.home_score) ? '-' : b.away_score + ' - ' + b.home_score),
     kv('CLV', nul(b.clv) ? '-' : fmtSigned(b.clv, 4)), kv('Game status', b.game_status || 'pending'));
   rs.appendChild(g4);
   st.appendChild(rs);
