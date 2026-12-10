@@ -486,10 +486,33 @@ function renderTabs() {
 
 // Launch splash: shown once per cold start (not on in-app navigation or the SW self-update reload).
 const splash = { el: document.getElementById('splash'), t0: Date.now(), done: false };
+// Heartbeat sound (Web Audio, no file). Silent and error-free if the browser blocks audio before a tap.
+function splashSound() {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const ctx = new AC();
+    const go = () => {
+      if (ctx.state !== 'running') { try { ctx.close(); } catch (e) {} return; }
+      const base = ctx.currentTime - (Date.now() - splash.t0) / 1000;
+      [0.75, 1.55].forEach((c) => [[0.09, 60, 0.55], [0.28, 50, 0.4]].forEach(([d, f, v]) => {
+        const t = base + c + d - 0.02;
+        if (t < ctx.currentTime) return;
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'sine'; o.frequency.setValueAtTime(f * 1.4, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.06);
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+        o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.25);
+      }));
+      setTimeout(() => { try { ctx.close(); } catch (e) {} }, 3500);
+    };
+    if (ctx.state === 'running') go();
+    else if (ctx.resume) ctx.resume().then(go, () => {}); else go();
+  } catch (e) { /* audio never breaks the splash */ }
+}
 function splashHide() {
   if (!splash.el || splash.done) return;
   splash.done = true;
-  const wait = Math.max(0, 1800 - (Date.now() - splash.t0));
+  const wait = Math.max(0, 2200 - (Date.now() - splash.t0));
   setTimeout(() => {
     splash.el.classList.add('out');
     setTimeout(() => splash.el.classList.add('gone'), 500);
@@ -497,7 +520,7 @@ function splashHide() {
 }
 try {
   if (sessionStorage.getItem('splash-shown')) { if (splash.el) splash.el.classList.add('gone'); splash.done = true; }
-  else { sessionStorage.setItem('splash-shown', '1'); setTimeout(splashHide, 4000); }
+  else { sessionStorage.setItem('splash-shown', '1'); setTimeout(splashHide, 4000); splashSound(); }
 } catch (e) { setTimeout(splashHide, 4000); }
 
 function render() {
