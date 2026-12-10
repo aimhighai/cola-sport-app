@@ -484,6 +484,22 @@ function renderTabs() {
   }
 }
 
+// Launch splash: shown once per cold start (not on in-app navigation or the SW self-update reload).
+const splash = { el: document.getElementById('splash'), t0: Date.now(), done: false };
+function splashHide() {
+  if (!splash.el || splash.done) return;
+  splash.done = true;
+  const wait = Math.max(0, 1800 - (Date.now() - splash.t0));
+  setTimeout(() => {
+    splash.el.classList.add('out');
+    setTimeout(() => splash.el.classList.add('gone'), 500);
+  }, wait);
+}
+try {
+  if (sessionStorage.getItem('splash-shown')) { if (splash.el) splash.el.classList.add('gone'); splash.done = true; }
+  else { sessionStorage.setItem('splash-shown', '1'); setTimeout(splashHide, 4000); }
+} catch (e) { setTimeout(splashHide, 4000); }
+
 function render() {
   const s = $('screen');
   s.replaceChildren();
@@ -497,6 +513,7 @@ function render() {
   const rb = reminderBanners();
   if (rb) s.prepend(rb);
   window.scrollTo(0, 0);
+  splashHide();
 }
 
 function tick() {
@@ -509,6 +526,7 @@ async function refresh() {
 }
 
 function showLogin(msg) {
+  splashHide();
   $('tabs').hidden = true;
   const s = $('screen');
   s.replaceChildren();
