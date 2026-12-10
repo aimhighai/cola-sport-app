@@ -3,7 +3,7 @@ const URL_ = 'https://rmxzzpovhfflhmgnlehx.supabase.co';
 const m = (await import('node:fs')).readFileSync(new URL('../app.js', import.meta.url), 'utf8').match(/ANON_KEY = '([^']+)'/);
 const key = m[1];
 let bad = 0;
-for (const v of ['app_bets', 'app_results', 'app_freshness', 'app_line_now', 'app_injuries_pending', 'app_user', 'bets']) {
+for (const v of ['app_bets', 'app_results', 'app_freshness', 'app_line_now', 'app_injuries_pending', 'app_po_reminders', 'po_reminders', 'app_user', 'bets']) {
   const r = await fetch(`${URL_}/rest/v1/${v}?select=*&limit=1`, { headers: { apikey: key, Authorization: `Bearer ${key}` } });
   const body = await r.text();
   const ok = (r.status === 401 || r.status === 403) && /42501/.test(body);
