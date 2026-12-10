@@ -100,10 +100,11 @@ button{font:inherit;color:var(--fg);cursor:pointer}
 #splash{position:fixed;inset:0;z-index:1000;background:#111214;display:flex;align-items:center;justify-content:center;overflow:hidden;pointer-events:none;transition:opacity .45s ease}
 #splash.out{opacity:0}
 #splash.gone{display:none}
-#splash .sp-mark{width:128px;height:128px;margin-top:-32px}
-#splash .sp-mark img{display:block;width:128px;height:128px;max-width:128px;animation:sp-beat .92s ease-in-out .1s 2}
+#splash .sp-mark{width:128px;height:128px;margin-top:-32px;animation:sp-grow .4s ease-out forwards}
+#splash .sp-mark img{display:block;width:100%;height:100%;object-fit:contain;animation:sp-beat .92s ease-in-out .45s 2}
+@keyframes sp-grow{from{width:128px;height:128px}to{width:min(62vw,300px);height:min(62vw,300px)}}
 @keyframes sp-beat{0%,38%,100%{transform:scale(1)}11%{transform:scale(1.08)}22%{transform:scale(1)}46%{transform:scale(1.05)}54%{transform:scale(1)}}
-@media (prefers-reduced-motion:reduce){#splash .sp-mark img{animation:none}}
+@media (prefers-reduced-motion:reduce){#splash .sp-mark,#splash .sp-mark img{animation:none}}
 .brand{display:flex;align-items:stretch;gap:10px;min-width:0}
 .brand-mark{flex:none;position:relative;align-self:flex-start}
 .brand-mark img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
