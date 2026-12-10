@@ -498,10 +498,19 @@ function splashSound() {
       [0.75, 1.55].forEach((c) => [[0.09, 60, 0.55], [0.28, 50, 0.4]].forEach(([d, f, v]) => {
         const t = base + c + d - 0.02;
         if (t < ctx.currentTime) return;
-        const o = ctx.createOscillator(), g = ctx.createGain();
-        o.type = 'sine'; o.frequency.setValueAtTime(f * 1.4, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.06);
-        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
-        o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.25);
+        // body (50-60 Hz) + mid layer (110-140 Hz, audible on phone speakers) + 2.5 ms click; summed peak stays <= v.
+        const layer = (freq, drop, peak, dur) => {
+          const o = ctx.createOscillator(), g = ctx.createGain();
+          o.type = 'sine'; o.frequency.setValueAtTime(freq * drop, t); o.frequency.exponentialRampToValueAtTime(freq, t + 0.06);
+          g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+          o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + dur + 0.03);
+        };
+        layer(f, 1.4, v * 0.5, 0.22);
+        layer(f * 2.2, 1.2, v * 0.35, 0.14);
+        const cl = ctx.createOscillator(), cg = ctx.createGain();
+        cl.type = 'square'; cl.frequency.value = 130;
+        cg.gain.setValueAtTime(v * 0.15, t); cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.0025);
+        cl.connect(cg); cg.connect(ctx.destination); cl.start(t); cl.stop(t + 0.01);
       }));
       setTimeout(() => { try { ctx.close(); } catch (e) {} }, 3500);
     };
