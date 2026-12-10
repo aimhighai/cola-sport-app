@@ -101,7 +101,7 @@ function kv(k, v, cls) {
 }
 function col(gap) { const d = el('div'); d.style.cssText = 'display:flex;flex-direction:column;gap:' + (gap || '2px'); return d; }
 
-let state = { tab: 'today', league: 'all', bets: [], lineNow: {}, injuries: {}, results: [], fresh: [], detail: null };
+let state = { tab: 'today', league: 'all', bets: [], lineNow: {}, injuries: {}, results: [], fresh: [], detail: null, reminders: [], remindersErr: false, remOpen: {} };
 let timer = null;
 const LEAGUES = ['nba', 'ncaab', 'wnba', 'nfl'];
 // Bet status per league; the database view returns one constant for all leagues.
@@ -128,6 +128,38 @@ async function load() {
   }
   state.results = res.data;
   state.fresh = fresh.data;
+}
+
+// PO decision reminders: loaded on their own, outside the Promise.all above, so a failure here never takes the app
+// down. A failure shows a muted line (a silent failure would hide the reminder).
+async function loadReminders() {
+  try {
+    const r = await sb.from('app_po_reminders').select('*').order('id', { ascending: true });
+    if (r.error) throw new Error(r.error.message);
+    state.reminders = r.data;
+    state.remindersErr = false;
+  } catch (e) {
+    state.reminders = [];
+    state.remindersErr = true;
+  }
+}
+
+// Solid amber banner, one per due reminder, oldest first. Tap expands or collapses; there is no dismiss.
+function reminderBanners() {
+  if (state.remindersErr) return el('div', 'reminder-err', 'reminders unavailable');
+  if (!state.reminders.length) return null;
+  const w = el('div', 'reminders');
+  for (const r of state.reminders) {
+    const open = !!state.remOpen[r.id];
+    const b = el('button', 'reminder' + (open ? ' open' : ''));
+    b.type = 'button';
+    b.setAttribute('aria-expanded', open ? 'true' : 'false');
+    b.append(el('span', 'rlabel', 'DECISION NEEDED'), el('span', 'rtext', r.text));
+    if (open) b.appendChild(el('span', 'rhelp', 'Tell the team your answer; the banner clears when it is recorded.'));
+    b.addEventListener('click', () => { state.remOpen[r.id] = !state.remOpen[r.id]; render(); });
+    w.appendChild(b);
+  }
+  return w;
 }
 
 const freshFor = (byChip) => (byChip && state.league !== 'all' ? state.fresh.filter((f) => f.league === state.league) : state.fresh);
@@ -462,6 +494,8 @@ function render() {
   else if (state.tab === 'bets') renderBets(s);
   else if (state.tab === 'alerts') renderAlerts(s);
   else renderToday(s);
+  const rb = reminderBanners();
+  if (rb) s.prepend(rb);
   window.scrollTo(0, 0);
 }
 
@@ -470,7 +504,7 @@ function tick() {
 }
 
 async function refresh() {
-  try { await load(); render(); }
+  try { await load(); await loadReminders(); render(); }
   catch (e) { $('screen').replaceChildren(el('p', 'err pad', 'Could not load data: ' + e.message)); }
 }
 
