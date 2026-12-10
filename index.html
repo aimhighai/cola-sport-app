@@ -4,11 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#111214">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://rmxzzpovhfflhmgnlehx.supabase.co; img-src 'self' data:; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://rmxzzpovhfflhmgnlehx.supabase.co; img-src 'self' data:; style-src 'self' 'sha256-BR6hemD/Vq6na83T46InNUhjXVI+RswZkIjdZ2Xb13I='; script-src 'self'; base-uri 'none'; form-action 'none'">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="icon" type="image/png" sizes="48x48" href="favicon-48.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>html{background:#111214}#splash{position:fixed;inset:0;z-index:1000;background:#111214;display:flex;align-items:center;justify-content:center;overflow:hidden;pointer-events:none;transition:opacity .45s ease,transform .45s ease}#splash.out{opacity:0;transform:scale(1.08)}#splash.gone{display:none}.sp-mark{position:relative;width:min(62vw,300px);aspect-ratio:1;opacity:0;animation:sp-in .7s cubic-bezier(.2,.7,.2,1) forwards}.sp-mark img{display:block;width:100%;height:100%;object-fit:contain;animation:sp-beat .92s ease-in-out .75s 2}@keyframes sp-in{from{opacity:0;transform:scale(.8);filter:blur(12px)}to{opacity:1;transform:scale(1);filter:blur(0)}}@keyframes sp-beat{0%,38%,100%{transform:scale(1)}11%{transform:scale(1.08)}22%{transform:scale(1)}46%{transform:scale(1.05)}54%{transform:scale(1)}}@keyframes sp-fade{to{opacity:1}}@media (prefers-reduced-motion:reduce){.sp-mark{animation:sp-fade .4s ease-out forwards}.sp-mark img{animation:none}#splash.out{transform:none}}</style>
+<link rel="preload" as="image" href="icons/logo-splash.png">
 <link rel="stylesheet" href="style.css">
 <title>Cola-Picks</title>
 </head>
