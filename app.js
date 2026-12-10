@@ -101,7 +101,7 @@ function kv(k, v, cls) {
 }
 function col(gap) { const d = el('div'); d.style.cssText = 'display:flex;flex-direction:column;gap:' + (gap || '2px'); return d; }
 
-let state = { tab: 'today', league: 'all', bets: [], lineNow: {}, injuries: {}, results: [], fresh: [], detail: null, reminders: [], remindersErr: false, remOpen: {} };
+let state = { tab: 'today', league: 'all', bets: [], lineNow: {}, injuries: {}, results: [], fresh: [], detail: null, games: null, reminders: [], remindersErr: false, remOpen: {} };
 let timer = null;
 // Portrait only: manifest "orientation" covers the installed app; the runtime lock covers the rest (Android Chrome
 // accepts it in standalone/fullscreen; a rejection in a plain tab is ignored).
@@ -131,6 +131,12 @@ async function load() {
   }
   state.results = res.data;
   state.fresh = fresh.data;
+  // Games today: own try, a missing view (migration not applied) must not break the page.
+  try {
+    const gt = await sb.from('app_games_today').select('*');
+    if (gt.error) throw new Error(gt.error.message);
+    state.games = gt.data;
+  } catch (e) { state.games = null; }
 }
 
 // PO decision reminders: loaded on their own, outside the Promise.all above, so a failure here never takes the app
@@ -267,7 +273,13 @@ function renderToday(s) {
   const pending = state.bets.filter((b) => nul(b.result) && inLeague(b));
   const dk = pending.filter((b) => b.is_draftkings), other = pending.filter((b) => !b.is_draftkings);
   const sum = el('section', 'sumrow');
-  const c1 = el('div'); c1.append(el('span', 'small', 'Games'), el('span', 'na', NA));
+  const c1 = el('div');
+  if (Array.isArray(state.games)) {
+    const gr = state.games.filter((g) => state.league === 'all' || g.league === state.league);
+    const tot = gr.reduce((a, g) => a + Number(g.games_today || 0), 0), sch = gr.reduce((a, g) => a + Number(g.games_scheduled || 0), 0);
+    c1.append(el('span', 'small', 'Games today'), el('span', 'big', tot), el('span', 'small', sch + ' still scheduled'));
+    if (state.league === 'all' && gr.length > 1) c1.appendChild(el('span', 'small', gr.map((g) => String(g.league).toUpperCase() + ' ' + Number(g.games_today || 0) + ' (' + Number(g.games_scheduled || 0) + ')').join(' · ')));
+  } else c1.append(el('span', 'small', 'Games'), el('span', 'na', 'not available yet'));
   const c2 = el('div'); c2.append(el('span', 'small', 'Bets flagged'), el('span', 'big acctxt', dk.length));
   const [dsText, dsCls] = dataStatus();
   const c3 = el('div'); const dv = el('span', dsCls, dsText); dv.style.cssText = 'font-size:13px;font-weight:600;margin-top:5px';
@@ -296,7 +308,7 @@ function renderToday(s) {
     st.appendChild(h2);
     other.forEach((b) => st.appendChild(betCard(b)));
   }
-  st.appendChild(el('p', 'small', 'Game count and PASS cards (games with no bet) are not available yet: the app reads bets only. EV is shown on Bet detail only.'));
+  st.appendChild(el('p', 'small', 'PASS cards (games with no bet) are not available yet. EV is shown on Bet detail only.'));
   s.appendChild(st);
 }
 
@@ -393,6 +405,42 @@ function renderResults(s) {
   s.appendChild(st);
 }
 
+// ---- Model inputs in plain words (inputs may be null, a JSON string, or an object) ----
+function parseInputs(x) {
+  if (nul(x)) return null;
+  if (typeof x === 'string') { try { x = JSON.parse(x); } catch (e) { return null; } }
+  return x && typeof x === 'object' ? x : null;
+}
+const isNum = (v) => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
+function ratingsText(inp, b) {
+  if (!inp) return null;
+  const team = (t) => t && isNum(t.off_rtg) && isNum(t.def_rtg) && isNum(t.pace)
+    ? 'scores ' + fmtNum(t.off_rtg, 1) + ', allows ' + fmtNum(t.def_rtg, 1) + ' per 100 possessions, pace ' + fmtNum(t.pace, 1) : null;
+  const h = team(inp.home), a = team(inp.away);
+  if (h && a) {
+    let t = 'Home ' + h + '. Away ' + a + '.';
+    if (isNum(inp.S_h) && isNum(inp.S_a)) t += ' Expected score ' + fmtNum(inp.S_h, 1) + ' home, ' + fmtNum(inp.S_a, 1) + ' away.';
+    if (inp.ratings_as_of) t += ' Ratings as of ' + String(inp.ratings_as_of).slice(0, 10) + '.';
+    return t;
+  }
+  if (isNum(inp.home_elo) && isNum(inp.away_elo)) {
+    let t = 'Strength rating: home ' + fmtNum(inp.home_elo, 0) + ', away ' + fmtNum(inp.away_elo, 0) + ' (higher is stronger).';
+    if (inp.elo_as_of) t += ' As of ' + String(inp.elo_as_of).slice(0, 10) + '.';
+    return t;
+  }
+  return null;
+}
+function availText(inp) {
+  if (!inp || !inp.availability_status) return null;
+  const words = { ok: 'Injury and lineup reports applied', fetch_stale: 'Reports too old, not applied', no_coefficient: 'No adjustment available, not applied', error: 'Report check failed, not applied', missing: 'No report, not applied' };
+  const st = String(inp.availability_status);
+  let t = words[st] || 'Not applied (' + st.replace(/_/g, ' ') + ')';
+  if (isNum(inp.adjustment)) t += '. Adjustment to the model margin: ' + fmtSigned(Number(inp.adjustment), 1) + ' points';
+  const n = Array.isArray(inp.top_missing) ? inp.top_missing.length : 0;
+  if (n) t += '. ' + n + ' key player' + (n === 1 ? '' : 's') + ' out or limited (names under injuries below)';
+  return t + '.';
+}
+
 // ---- Bet detail (EV appears only here) ----
 function renderDetail(s) {
   const b = state.bets.find((x) => x.bet_id === state.detail);
@@ -423,7 +471,8 @@ function renderDetail(s) {
   const why = el('section', 'panel pstack');
   why.appendChild(el('h2', '', 'Where the model number comes from'));
   const row = (k, v) => { const d = el('div', 'line'); const vs = el('span'); if (nul(v)) vs.appendChild(naSpan()); else vs.textContent = v; d.append(el('span', '', k), vs); return d; };
-  why.append(row('Team ratings', null), row('Availability (injuries, lineups)', null), row('Rest and travel', null));
+  const inp = parseInputs(b.inputs);
+  why.append(row('Team ratings', ratingsText(inp, b)), row('Availability (injuries, lineups)', availText(inp)), row('Rest and travel', 'Not used by the model'));
   const tot = row('Model margin / total', (nul(b.mu_margin) ? '-' : fmtNum(b.mu_margin)) + ' / ' + (nul(b.mu_total) ? '-' : fmtNum(b.mu_total)));
   tot.classList.add('tot'); why.appendChild(tot);
   why.appendChild(row('Market p', nul(b.p_market) ? '-' : fmtNum(b.p_market, 4)));
