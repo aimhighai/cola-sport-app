@@ -37,24 +37,33 @@ function fairAmerican(p) {
 }
 const statName = (m) => String(m || '').replace(/^(player|prop)_/, '').replace(/_/g, ' ');
 // Model's number in the bet's own market, in plain words.
+// Nickname for NBA-style names ("Detroit Pistons" -> "Pistons"); college names stay whole.
+function shortTeam(name, league) {
+  if (!name) return '?';
+  if (String(league || '').toLowerCase() !== 'nba') return name;
+  if (/Trail Blazers$/.test(name)) return 'Trail Blazers';
+  return name.split(' ').pop();
+}
 function modelText(b) {
-  if (b.bet_kind === 'prop') return nul(b.prop_mu) ? null : 'Model: ' + fmtNum(b.prop_mu, 1) + ' ' + statName(b.market);
-  if (b.market === 'total' || b.side === 'over' || b.side === 'under') return nul(b.fair_total) ? null : 'Model total ' + fmtNum(b.fair_total, 1);
+  if (b.bet_kind === 'prop') return nul(b.prop_mu) ? null : fmtNum(b.prop_mu, 1) + ' ' + statName(b.market);
+  if (b.market === 'total' || b.side === 'over' || b.side === 'under') return nul(b.fair_total) ? null : 'Total ' + fmtNum(b.fair_total, 1);
   if (b.market === 'moneyline') { const f = fairAmerican(b.p_model); return f === null ? null : 'Fair price ' + f + ', taken at ' + fmtPrice(b.price); }
   if (nul(b.fair_spread_home)) return null;
   const m = Number(Number(b.fair_spread_home).toFixed(1));
-  if (m === 0) return 'Model: even game';
-  return 'Model: ' + ((m < 0 ? b.home_name : b.away_name) || '?') + ' by ' + fmtNum(Math.abs(m), 1);
+  if (Math.abs(m) < 0.05) return 'Even game';
+  return shortTeam(m < 0 ? b.home_name : b.away_name, b.league) + ' by ' + fmtNum(Math.abs(m), 1);
 }
+// Detail-card version: "Pistons win by 0.8 pts".
+function predictedText(b) {
+  const t = modelText(b);
+  if (t === null || b.bet_kind === 'prop' || b.market === 'total' || b.market === 'moneyline' || b.side === 'over' || b.side === 'under' || nul(b.fair_spread_home)) return t;
+  return t === 'Even game' ? t : t.replace(' by ', ' win by ') + ' pts';
+}
+const evText = (ev) => { const d = Number(ev) * 100; return (d > 0 ? '+' : d < 0 ? '-' : '') + '$' + Math.abs(d).toFixed(2); };
 const pctText = (p) => fmtNum(Number(p) * 100, 1) + '%';
-const BLEND_FIXED_UTC = Date.UTC(2026, 11, 11); // bets decided before this carry the 50/50 blend in p_model
+const BLEND_FIXED_UTC = Date.UTC(2026, 11, 11, 0, 7); // bets decided before this carry the 50/50 blend in p_model
 const isBlended = (b) => b.as_of && new Date(b.as_of).getTime() < BLEND_FIXED_UTC;
-const chanceText = (b) => {
-  if (nul(b.p_model)) return null;
-  const team = b.bet_kind === 'prop' || b.market === 'total' || b.side === 'over' || b.side === 'under' ? null : (b.side === 'home' ? b.home_name : b.side === 'away' ? b.away_name : b.side);
-  const pct = pctText(b.p_model);
-  return b.market === 'moneyline' && team ? 'Model: ' + team + ' wins ' + pct + ' of the time.' : 'Model: this bet wins ' + pct + ' of the time.';
-};
+const chanceText = (b) => (nul(b.p_model) ? null : pctText(b.p_model));
 const fmtTime = (t) => (t ? new Date(t).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }) : '-');
 
 function countdown(t) {
@@ -207,7 +216,7 @@ function betCard(b) {
   c.appendChild(el('div', 'name', matchup(b)));
   const g = el('div', 'grid3');
   const f = modelText(b);
-  g.append(mk3('Market', marketText(b) + (b.is_draftkings ? '' : ' ' + b.book)), mk3('Model', f === null ? '-' : f), mk3('Stake', stakeUsd(b)));
+  g.append(mk3('Market', marketText(b) + (b.is_draftkings ? '' : ' ' + b.book)), mk3('Predicted', f === null ? '-' : f), mk3('Stake', stakeUsd(b)));
   c.appendChild(g);
   const foot = el('div', 'small');
   foot.style.marginTop = '8px';
@@ -439,6 +448,26 @@ function ratingsLines(inp, b) {
   }
   return null;
 }
+function marginTotalLines(b, inp) {
+  const lg = b.league, hn = shortTeam(b.home_name, lg), an = shortTeam(b.away_name, lg);
+  const by = (m) => (Math.abs(m) < 0.05 ? 'even game' : (m > 0 ? hn : an) + ' by ' + fmtNum(Math.abs(m), 1));
+  const m = nul(b.mu_margin) ? (nul(b.fair_spread_home) ? null : -Number(b.fair_spread_home)) : Number(b.mu_margin);
+  const out = [];
+  if (m !== null) {
+    const hasAv = inp && isNum(inp.baseline_mu) && isNum(inp.adjustment) && inp.availability_status === 'ok';
+    if (hasAv) {
+      const base = Number(inp.baseline_mu), adj = Number(inp.adjustment);
+      const n = Array.isArray(inp.top_missing) ? inp.top_missing.length : 0;
+      out.push('Team ratings: ' + by(base));
+      out.push(Math.abs(adj) < 0.05 ? 'Injuries: no change' : 'Injuries: ' + fmtNum(Math.abs(adj), 1) + ' pts toward ' + (adj > 0 ? hn : an) + (n ? ' (' + n + ' key player' + (n === 1 ? '' : 's') + ' out or limited)' : ''));
+      out.push('Final: ' + by(base + adj));
+    } else {
+      out.push('Team ratings: ' + by(m), 'Final: ' + by(m));
+    }
+  }
+  if (!nul(b.mu_total)) out.push('Total ' + fmtNum(b.mu_total, 1) + ' points' + (inp && inp.availability_status === 'ok' ? ' (injuries are not applied to the total)' : ''));
+  return out.length ? out : null;
+}
 function marginTotalText(b) {
   const parts = [];
   const m = nul(b.mu_margin) ? (nul(b.fair_spread_home) ? null : -Number(b.fair_spread_home)) : Number(b.mu_margin); // home margin
@@ -491,12 +520,14 @@ function renderDetail(s) {
   const r0 = el('div'); r0.style.cssText = 'display:flex;justify-content:space-between;align-items:center';
   r0.append(el('span', 'badge', /paper/i.test(b.mode || 'paper') ? 'PAPER BET' : String(b.mode).toUpperCase()), el('span', 'small', 'Decided ' + fmtTime(b.as_of)));
   const bp = el('div', 'bigpick'); bp.append(pickText(b) + ' ', el('span', '', fmtPrice(b.price)));
-  const bk = el('div', 'sub', b.is_draftkings ? 'Best price at DraftKings' : b.book + ' - not your price');
+  const bk = b.is_draftkings ? null : el('div', 'sub', b.book + ' - not your price');
+  const wp = kv('Win probability', chanceText(b));
+  if (isBlended(b)) { const o = el('div', 'small', 'Old rule: averaged with the DraftKings price'); o.style.opacity = '0.7'; wp.appendChild(o); }
   const g = el('div', 'grid2');
-  g.append(kv('Model', chanceText(b)), kv('Model number', modelText(b)),
-    kv('Expected value', nul(b.ev) ? null : fmtSigned(Number(b.ev) * 100, 1) + '%', 'acctxt'),
-    kv('Stake', stakeUsd(b) + ' (' + fmtNum(Number(b.stake_frac) * 100, 2) + '% of $' + BANKROLL_USD.toLocaleString('en-US') + ')'));
-  main.append(r0, bp, bk, g);
+  g.append(wp, kv('Predicted result', predictedText(b)),
+    kv('Expected profit', nul(b.ev) ? null : evText(b.ev) + ' per $100', 'acctxt'),
+    kv('Stake', stakeUsd(b)));
+  main.append(r0, bp); if (bk) main.appendChild(bk); main.appendChild(g);
   st.appendChild(main);
 
   const why = el('section', 'panel pstack');
@@ -512,9 +543,8 @@ function renderDetail(s) {
   // NBA ratings-v1-av rows carry no team ratings; the view's base_inputs hold the linked ratings-v1 inputs (may be absent).
   const rat = ratingsLines(inp, b) || ratingsLines(parseInputs(b.base_inputs), b);
   why.append(row('Team ratings', rat), row('Availability (injuries, lineups)', availText(inp, b)), row('Rest and travel', 'Not used by the model'));
-  why.appendChild(row('Model margin and total', marginTotalText(b)));
+  why.appendChild(row('Model number', marginTotalLines(b, inp)));
   const chances = [(nul(b.p_model) ? 'Our chance -' : 'Our chance ' + pctText(b.p_model)) + ' · DraftKings chance ' + (nul(b.p_market) ? '-' : pctText(b.p_market))];
-  if (isBlended(b)) chances.push('(blended with DraftKings; before Dec 10 fix)');
   why.appendChild(row('Chances', chances));
   if (!nul(b.prop_mu)) why.appendChild(row('Prop mean / sd / p(yes)', fmtNum(b.prop_mu) + ' / ' + fmtNum(b.prop_sd) + ' / ' + fmtNum(b.prop_p_yes, 4)));
   st.appendChild(why);
