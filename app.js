@@ -521,11 +521,10 @@ function renderDetail(s) {
   const bk = b.is_draftkings ? null : el('div', 'sub', b.book + ' - not your price');
   const wp = kv('', nul(b.p_model) ? null : 'Win probability ' + pctText(b.p_model)); wp.firstChild.remove();
   const pr = kv('', predictedText(b)); pr.firstChild.remove();
-  for (const c of [wp, pr]) c.classList.add('topcell');
-  const g = el('div', 'grid2');
-  g.append(wp, pr,
-    kv('Expected profit', nul(b.ev) ? null : evText(b.ev) + ' per $100', 'acctxt'),
-    kv('Stake', stakeUsd(b)));
+    const g = el('div', 'grid2');
+  const ep = kv('Expected profit', nul(b.ev) ? null : evText(b.ev) + ' per $100', 'acctxt'), sk = kv('Stake', stakeUsd(b));
+  for (const c of [wp, pr, ep, sk]) c.classList.add('topcell');
+  g.append(wp, pr, ep, sk);
   main.append(r0, bp); if (bk) main.appendChild(bk); main.appendChild(g);
   st.appendChild(main);
 
