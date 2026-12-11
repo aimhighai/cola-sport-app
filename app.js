@@ -275,19 +275,17 @@ const inLeague = (b) => state.league === 'all' || b.league === state.league;
 
 function dataStatus() {
   const fr = freshFor(true);
-  if (!fr.length) return ['No freshness data', 'na'];
+  if (!fr.length) return [['No freshness data', 'na']];
   const names = (arr) => arr.map((f) => f.league.toUpperCase()).join(', ');
   const live = fr.filter((f) => f.bet_selection === 'live');
-  const off = fr.filter((f) => f.bet_selection === 'off-season');
   const paused = fr.filter((f) => f.bet_selection === 'paused');
   const stale = live.filter((f) => (f.odds_age_min ?? 1e9) > 90);
-  const parts = [];
-  if (live.length) parts.push('Live: ' + names(live));
-  if (paused.length) parts.push('Paused: ' + names(paused));
-  if (stale.length) parts.push('Stale odds: ' + names(stale));
-  if (off.length) parts.push('Off-season: ' + names(off));
-  const bad = paused.length || stale.length;
-  return [parts.join(' · '), bad ? 'neg' : live.length ? 'pos' : 'na'];
+  const lines = [];
+  if (live.length) lines.push(['In season: ' + names(live), 'pos']);
+  else if (!paused.length) lines.push(['No league in season', 'na']);
+  if (paused.length) lines.push(['Paused: ' + names(paused), 'neg']);
+  if (stale.length) lines.push(['Stale odds: ' + names(stale), 'neg']);
+  return lines;
 }
 
 function renderToday(s) {
@@ -298,18 +296,17 @@ function renderToday(s) {
   const c1 = el('div');
   if (Array.isArray(state.games)) {
     const gr = state.games.filter((g) => state.league === 'all' || g.league === state.league);
-    const tot = gr.reduce((a, g) => a + Number(g.games_today || 0), 0), sch = gr.reduce((a, g) => a + Number(g.games_scheduled || 0), 0);
-    c1.append(el('span', 'small', 'Games today'), el('span', 'big', tot), el('span', 'small', sch + ' not started yet'));
-    if (state.league === 'all' && gr.length > 1) c1.appendChild(el('span', 'small', gr.map((g) => String(g.league).toUpperCase() + ' ' + Number(g.games_today || 0) + ' (' + Number(g.games_scheduled || 0) + ')').join(' · ')));
+    const tot = gr.reduce((a, g) => a + Number(g.games_today || 0), 0);
+    c1.append(el('span', 'small', 'Games today'), el('span', 'big', tot));
   } else c1.append(el('span', 'small', 'Games'), el('span', 'na', 'not available yet'));
   const c2 = el('div'); c2.append(el('span', 'small', 'Bets flagged'), el('span', 'big acctxt', dk.length));
-  const [dsText, dsCls] = dataStatus();
-  const c3 = el('div'); const dv = el('span', dsCls, dsText); dv.style.cssText = 'font-size:13px;font-weight:600;margin-top:5px';
-  c3.append(el('span', 'small', 'Data status'), dv);
+  const c3 = el('div'); c3.appendChild(el('span', 'small', 'Data status'));
+  for (const [t, cls] of dataStatus()) { const dv = el('span', cls, t); dv.style.cssText = 'font-size:13px;font-weight:600;margin-top:5px'; c3.appendChild(dv); }
   sum.append(c1, c2, c3);
   s.appendChild(sum);
+  const dh = el('div', 'sechead'); dh.appendChild(el('h2', '', 'Data status')); s.appendChild(dh);
   s.appendChild(banners(true));
-  const sh = el('div', 'sechead'); sh.append(el('h2', '', 'Pending at DraftKings (' + dk.length + ')'), el('span', 'small', 'Sorted by tip-off'));
+  const sh = el('div', 'sechead'); sh.append(el('h2', '', 'Open bets (' + dk.length + ')'), el('span', 'small', 'Sorted by tip-off'));
   s.appendChild(sh);
   const st = el('div', 'stack tight');
   if (!pending.length) {
@@ -589,9 +586,7 @@ function renderDetail(s) {
 function renderAlerts(s) {
   const st = el('div', 'stack');
   const lt = el('h2', 'sub', 'Latest'); lt.style.cssText = 'margin:4px 0 0;font-size:13px;font-weight:600'; st.appendChild(lt);
-  const n = el('div', 'note'); n.append(el('div', 'ic', 'CS'));
-  const nb = col(); nb.append(el('div', '', 'No notifications yet'), el('div', 'na', 'Push notifications: ' + NA));
-  n.appendChild(nb); st.appendChild(n);
+  const n = el('div', 'note'); const nt = el('div', 'neg', 'Push notifications not available yet'); nt.style.cssText = 'font-weight:700;overflow-wrap:anywhere'; n.appendChild(nt); st.appendChild(n);
   const sec = el('section', 'panel'); sec.style.padding = '4px 16px';
   for (const [t, d] of [['New bet decisions', 'Sent one hour before tip-off'], ['Line moves on pending bets', 'When the edge appears or disappears'], ['Injury changes on pending bets', 'From the official injury report'], ['Morning summary', 'Results, profit and CLV at 7:00 AM'], ['Data failures', 'A source is late and bets are paused']]) {
     const l = el('label', 'sw'); const tx = el('span'); tx.append(el('div', 't', t), el('div', 'd', d));
@@ -602,7 +597,6 @@ function renderAlerts(s) {
     l.append(tx, cb); sec.appendChild(l);
   }
   st.appendChild(sec);
-  st.appendChild(el('p', 'small', 'Choices are saved on this phone. Push delivery is ' + NA + '.'));
   const so = el('button', 'signout', 'Sign out'); so.type = 'button';
   so.addEventListener('click', async () => { await sb.auth.signOut(); showLogin(); });
   st.appendChild(so);
