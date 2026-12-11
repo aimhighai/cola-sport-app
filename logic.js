@@ -5,9 +5,10 @@ var ColaLogic = (function () {
   const GRACE_MIN = 30;
   // Odds problem = a scheduled pull was missed, failed or brought no new odds. The backend row (app_freshness)
   // exposes last_run_at, the last scheduled slot at or before now. Flag only after slot + grace has passed and the
-  // latest odds are still older than that slot. Without last_run_at (view not migrated) nothing is flagged.
+  // latest odds are still older than that slot. odds_due === false (no game in next 36h) is never a problem; missing odds_due keeps the rule. Without last_run_at (view not migrated) nothing is flagged.
   function oddsProblem(f, now) {
     if (!f || f.bet_selection === 'off-season') return false;
+    if (f.odds_due === false) return false; // no game in next 36h: odds pull skipped by design
     if (nul(f.last_run_at)) return false;
     const slot = new Date(f.last_run_at).getTime();
     if (!Number.isFinite(slot)) return false;
