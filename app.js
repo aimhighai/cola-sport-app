@@ -70,6 +70,13 @@ function countdown(t) {
   const m = Math.floor(ms / 60000);
   return m >= 1440 ? Math.floor(m / 1440) + 'd ' + Math.floor((m % 1440) / 60) + 'h' : Math.floor(m / 60) + 'h ' + (m % 60) + 'm';
 }
+// One plain status per game: Final (score) / Live / Starts in Xh Ym / Started. Never the raw database value.
+function gameStatus(b) {
+  const gs = String(b.game_status || '').toLowerCase();
+  if (gs === 'final') return 'Final' + (nul(b.home_score) || nul(b.away_score) ? '' : ' ' + b.away_score + ' - ' + b.home_score);
+  if (gs === 'in_progress') return 'Live';
+  return new Date(b.tip_utc) - Date.now() > 0 ? 'Starts in ' + countdown(b.tip_utc) : 'Started';
+}
 function pickText(b) {
   if (b.bet_kind === 'prop') return (b.player_name || '?') + ' ' + (b.side || '') + ' ' + (b.prop_line ?? b.line ?? '');
   const hasLine = b.line !== null && b.line !== undefined;
@@ -219,11 +226,11 @@ function betCard(b) {
   const foot = el('div', 'small');
   foot.style.marginTop = '8px';
   const ln = state.lineNow[b.bet_id];
-  const cd = el('span', 'cd', b.result ? '' : countdown(b.tip_utc));
-  cd.dataset.tip = b.tip_utc;
-  let status = b.result ? outcomeText(b) : (b.game_status || 'pending');
+  const cd = el('span', 'cd', b.result ? '' : gameStatus(b));
+  if (!b.result) cd.dataset.bet = b.bet_id;
+  let status = b.result ? outcomeText(b) : '';
   if (!b.result && ln && ln.now_price !== null && (ln.now_line !== ln.bet_line || ln.now_price !== ln.bet_price)) status += ' | now ' + fmtLine(ln.now_line) + ' ' + fmtPrice(ln.now_price);
-  foot.append(cd, document.createTextNode((b.result ? '' : ' · ') + status));
+  foot.append(cd, document.createTextNode(status && !b.result ? ' ' + status : status));
   c.appendChild(foot);
   c.addEventListener('click', () => { state.detail = b.bet_id; render(); });
   return c;
@@ -509,7 +516,7 @@ function renderDetail(s) {
   h.append(back, hl);
   s.appendChild(h);
   if (!b) { hl.appendChild(el('span', 'sub', 'Bet not found.')); return; }
-  hl.append(el('span', 'small', b.league.toUpperCase() + ' · ' + fmtTime(b.tip_utc) + ' (' + countdown(b.tip_utc) + ')'));
+  hl.append(el('span', 'small', b.league.toUpperCase() + ' · ' + fmtTime(b.tip_utc) + ' (' + gameStatus(b) + ')'));
   const t = el('h1', '', matchup(b)); t.style.cssText = 'margin:0;font-size:18px;font-weight:600'; hl.appendChild(t);
   const ln = state.lineNow[b.bet_id];
   const st = el('div', 'stack');
@@ -560,7 +567,7 @@ function renderDetail(s) {
   rs.appendChild(el('h2', '', 'Result'));
   const g4 = el('div', 'grid2');
   g4.append(kv('Result', outcomeText(b) || 'pending'), kv('Score', nul(b.home_score) ? '-' : b.away_score + ' - ' + b.home_score),
-    kv('CLV', nul(b.clv) ? '-' : fmtSigned(b.clv, 4)), kv('Game status', b.game_status || 'pending'));
+    kv('CLV', nul(b.clv) ? '-' : fmtSigned(b.clv, 4)), kv('Game status', gameStatus(b)));
   rs.appendChild(g4);
   st.appendChild(rs);
 
@@ -679,7 +686,7 @@ function render() {
 }
 
 function tick() {
-  document.querySelectorAll('.cd').forEach((e) => { if (e.dataset.tip && e.textContent) e.textContent = countdown(e.dataset.tip); });
+  document.querySelectorAll('.cd').forEach((e) => { const b = e.dataset.bet && state.bets.find((x) => String(x.bet_id) === e.dataset.bet); if (b && e.textContent) e.textContent = gameStatus(b); });
 }
 
 async function refresh() {
