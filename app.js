@@ -75,6 +75,8 @@ function gameStatus(b) {
   const gs = String(b.game_status || '').toLowerCase();
   if (gs === 'final') return 'Final' + (nul(b.home_score) || nul(b.away_score) ? '' : ' ' + b.away_score + ' - ' + b.home_score);
   if (gs === 'in_progress') return 'Live';
+  if (gs === 'postponed') return 'Postponed';
+  if (gs === 'canceled' || gs === 'cancelled') return 'Canceled';
   return new Date(b.tip_utc) - Date.now() > 0 ? 'Starts in ' + countdown(b.tip_utc) : 'Started';
 }
 function pickText(b) {
