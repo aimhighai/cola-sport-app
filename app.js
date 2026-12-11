@@ -96,6 +96,7 @@ const ICONS = {
   back: ['M15 18l-6-6 6-6'],
   basketball: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M3 12h18M12 3v18', 'M5.6 5.6c3 3 3 9.8 0 12.8M18.4 5.6c-3 3-3 9.8 0 12.8'],
   football: ['M4 20C3 11 11 3 20 4c1 9-7 17-16 16z', 'M9 15l6-6M10.5 10.5l3 3M8 13l3 3M13 8l3 3'],
+  games: ['M4 5h16v14H4z', 'M12 5v14M4 12h16'],
   info: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M12 8v5M12 16h.01'],
 };
 function icon(name, size, color) {
@@ -120,7 +121,7 @@ function kv(k, v, cls) {
 }
 function col(gap) { const d = el('div'); d.style.cssText = 'display:flex;flex-direction:column;gap:' + (gap || '2px'); return d; }
 
-let state = { tab: 'today', league: 'all', bets: [], lineNow: {}, injuries: {}, results: [], fresh: [], detail: null, games: null, reminders: [], remindersErr: false, remOpen: {} };
+let state = { tab: 'today', league: 'all', bets: [], lineNow: {}, injuries: {}, results: [], fresh: [], detail: null, games: null, gm: null, gq: '', reminders: [], remindersErr: false, remOpen: {} };
 let timer = null;
 // Portrait only: manifest "orientation" covers the installed app; the runtime lock covers the rest (Android Chrome
 // accepts it in standalone/fullscreen; a rejection in a plain tab is ignored).
@@ -157,6 +158,12 @@ async function load() {
     if (gt.error) throw new Error(gt.error.message);
     state.games = gt.data;
   } catch (e) { state.games = null; }
+  // Games tab: own try, a missing app_games view (migration not applied) shows "Games not available yet" and nothing else breaks.
+  try {
+    const gm = await sb.from('app_games').select('*').order('tip_utc', { ascending: true });
+    if (gm.error) throw new Error(gm.error.message);
+    state.gm = gm.data;
+  } catch (e) { state.gm = null; }
 }
 
 // PO decision reminders: loaded on their own, outside the Promise.all above, so a failure here never takes the app
@@ -329,6 +336,160 @@ function renderToday(s) {
   }
   st.appendChild(el('p', 'small', 'PASS cards (games with no bet) are not available yet. EV is shown on Bet detail only.'));
   s.appendChild(st);
+}
+
+// ---- Games tab: every game today, model block + decision block. Data from app_games only; no model math here. ----
+const clockTime = (t) => (t ? new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '-');
+const asArr = (x) => { if (typeof x === 'string') { try { x = JSON.parse(x); } catch (e) { return []; } } return Array.isArray(x) ? x : []; };
+const pct0 = (p) => fmtNum(Number(p) * 100, 1) + '%';
+const pctNeed = (p) => String(Number((Number(p) * 100).toFixed(1))) + '%';
+const profitText = (ev) => evText(ev) + ' per $100';
+function gRow(title, text, cls) {
+  const d = el('div', 'grow');
+  d.appendChild(el('b', '', title));
+  const v = el('div', 'gv' + (cls ? ' ' + cls : ''), text);
+  d.appendChild(v);
+  return d;
+}
+function gHead(text) { return el('div', 'ghead', text); }
+function candSide(g, c) {
+  const lg = g.league;
+  if (c.side === 'over' || c.side === 'under') return (c.side === 'over' ? 'Over ' : 'Under ') + (nul(c.line) ? '' : Number(c.line));
+  const team = shortTeam(c.side === 'home' ? g.home_name : g.away_name, lg);
+  return team + (String(c.market).toLowerCase() === 'moneyline' || nul(c.line) ? ' to win' : ' ' + fmtLine(c.line));
+}
+const marketLabel = (c) => { const m = String(c.market || '').toLowerCase(); return m === 'moneyline' ? 'Moneyline' : m === 'total' || c.side === 'over' || c.side === 'under' ? 'Total' : m === 'spread' ? 'Spread' : String(c.market || 'Market'); };
+function gameModelBlock(g) {
+  const lg = String(g.league || '').toLowerCase();
+  const b = el('div', 'gblock');
+  b.appendChild(gHead('Model'));
+  const rt = (side, name, off, def, net) => (isNum(off) && isNum(def) ? name + ' scores ' + fmtNum(off, 1) + ', allows ' + fmtNum(def, 1) + ' per 100 possessions' + (isNum(net) ? ' (net ' + fmtSigned(net, 1) + ')' : '') : null);
+  const hr = rt('home', g.home_name || 'Home', g.home_off_rtg, g.home_def_rtg, g.home_net_rtg);
+  const ar = rt('away', g.away_name || 'Away', g.away_off_rtg, g.away_def_rtg, g.away_net_rtg);
+  b.appendChild(gRow('Team ratings', hr || ar ? [ar, hr].filter(Boolean).join('. ') + '.' : 'Not available yet', hr || ar ? '' : 'na'));
+  if (lg === 'nba') {
+    let t;
+    if (g.availability_status === 'ok' && isNum(g.availability_adjustment)) {
+      const adj = Number(g.availability_adjustment), hn = shortTeam(g.home_name, lg), an = shortTeam(g.away_name, lg);
+      const n = asArr(g.availability_players).length;
+      t = Math.abs(adj) < 0.05 ? 'No change to the forecast.' : fmtNum(Math.abs(adj), 1) + ' pts toward ' + (adj > 0 ? hn : an) + (n ? ' (' + n + ' player' + (n === 1 ? '' : 's') + ' listed).' : '.');
+    } else if (!nul(g.availability_status)) t = 'Injury reports missing or too old, not applied.';
+    else t = 'Not available yet';
+    b.appendChild(gRow('Injuries adjustment', t, nul(g.availability_status) ? 'na' : ''));
+  }
+  if (nul(g.mu_margin) && nul(g.fair_spread_home)) b.appendChild(gRow('Predicted result', 'No forecast yet', 'na'));
+  else {
+    const m = nul(g.mu_margin) ? -Number(g.fair_spread_home) : Number(g.mu_margin);
+    const r = Number(m.toFixed(1));
+    b.appendChild(gRow('Predicted result', r === 0 ? 'Even game' : shortTeam(r > 0 ? g.home_name : g.away_name, lg) + ' win by ' + fmtNum(Math.abs(r), 1) + ' pts' + (nul(g.p_home_win) ? '' : ' (' + shortTeam(g.home_name, lg) + ' win chance ' + pct0(g.p_home_win) + ')')));
+  }
+  if (!nul(g.mu_total)) b.appendChild(gRow('Predicted total', fmtNum(g.mu_total, 1) + ' points'));
+  return b;
+}
+function failSentence(g, c, f) {
+  switch (f.check) {
+    case 'already_bet': return 'Already bet on this market or game.';
+    case 'not_best_pick': return 'Another side in this market has the higher expected profit.';
+    case 'stake_cap': return 'Stake limit for this game reached.';
+    case 'quarterback_unconfirmed': return 'Quarterback not confirmed yet, bet on hold.';
+    case 'market_not_bet_by_rule': return 'Not bet by rule';
+    default: return null;
+  }
+}
+function candLines(g, c) {
+  const fcs = asArr(c.failed_checks);
+  const has = (k) => fcs.find((f) => f.check === k);
+  const lines = [];
+  if (!nul(c.p_model)) {
+    const lo = has('chance_low'), hi = has('chance_high');
+    const need = hi ? ', above the maximum ' + pctNeed(hi.needed) : !nul(lo ? lo.needed : c.p_needed) ? ', needs ' + pctNeed(lo ? lo.needed : c.p_needed) : '';
+    lines.push(['Our chance ' + pct0(c.p_model) + need, lo || hi ? 'neg' : '']);
+  }
+  if (!nul(c.ev)) {
+    const ed = has('edge_low');
+    const need = !nul(ed ? ed.needed : c.ev_needed) ? ', needs ' + evText(Number(ed ? ed.needed : c.ev_needed)) : '';
+    lines.push(['Expected profit ' + profitText(c.ev) + need, ed ? 'neg' : '']);
+  }
+  for (const f of fcs) { if (f.check === 'chance_low' || f.check === 'chance_high' || f.check === 'edge_low') continue; const t = failSentence(g, c, f); if (t) lines.push([t, 'neg']); }
+  if (c.bet_rule_market === false && !fcs.some((f) => f.check === 'market_not_bet_by_rule')) lines.push(['Not bet by rule', 'neg']);
+  return lines;
+}
+function gameDecisionBlock(g) {
+  const b = el('div', 'gblock');
+  b.appendChild(gHead('Decision'));
+  const cands = asArr(g.candidates);
+  const bets = cands.filter((c) => !nul(c.bet_id) || c.decision === 'bet');
+  const st = g.decision_state;
+  const frozen = g.is_started === true || ['final', 'in_progress'].includes(String(g.game_status || '').toLowerCase());
+  const fairLine = () => {
+    const parts = [];
+    if (!nul(g.fair_spread_home)) { const m = Number(Number(g.fair_spread_home).toFixed(1)); parts.push(m === 0 ? 'Even game' : shortTeam(m < 0 ? g.home_name : g.away_name, g.league) + ' by ' + fmtNum(Math.abs(m), 1)); }
+    if (!nul(g.fair_total)) parts.push('Total ' + fmtNum(g.fair_total, 1));
+    if (!nul(g.p_home_win)) parts.push('fair moneyline ' + shortTeam(g.home_name, g.league) + ' ' + (fairAmerican(g.p_home_win) || '-'));
+    return parts.length ? gRow('Model fair line', parts.join(' · ')) : null;
+  };
+  if (bets.length) {
+    for (const c of bets) {
+      let t = candSide(g, c) + ' ' + fmtPrice(c.price) + ' at ' + (c.book || 'DraftKings');
+      if (!nul(c.stake_units)) t += ', stake ' + usd(Number(c.stake_units) * UNIT_USD);
+      b.appendChild(gRow('Bet placed', t, 'pos'));
+      if (c.result) b.appendChild(gRow('Bet result', c.result === 'win' ? 'Won' : c.result === 'loss' ? 'Lost' + (nul(c.stake_units) ? '' : ' ' + usd(Number(c.stake_units) * UNIT_USD)) : 'Push', c.result === 'win' ? 'pos' : c.result === 'loss' ? 'neg' : ''));
+      for (const [t2, cls] of candLines(g, c).filter(([x]) => /^Our chance|^Expected profit/.test(x))) b.appendChild(el('div', 'gv ' + cls, t2));
+      b.appendChild(el('div', 'small', 'Decided at ' + clockTime(c.decided_at) + ' on ' + fmtPrice(c.price)));
+    }
+  }
+  const others = cands.filter((c) => !bets.includes(c));
+  if (st === 'evaluated' && others.length) {
+    if (!bets.length) b.appendChild(gRow('No bet', 'Decided at ' + clockTime(g.decided_at) + '. DraftKings prices are as of that time.', ''));
+    for (const c of others) {
+      const d = el('div', 'grow');
+      d.appendChild(el('b', '', marketLabel(c) + ': ' + candSide(g, c) + ' ' + fmtPrice(c.price)));
+      for (const [t, cls] of candLines(g, c)) d.appendChild(el('div', 'gv' + (cls ? ' ' + cls : ''), t));
+      if (c.odds_seen_at) d.appendChild(el('div', 'small', 'Price seen ' + clockTime(c.odds_seen_at)));
+      b.appendChild(d);
+    }
+  } else if (!bets.length) {
+    let msg = null, extra = true;
+    if (nul(st)) msg = ['Decision', 'Window not published yet'];
+    else if (st === 'not_in_window') msg = frozen ? ['Decision', 'The betting window passed without a decision.'] : ['Betting window', nul(g.window_opens_at) ? 'Window not published yet' : 'Betting window opens at ' + clockTime(g.window_opens_at)];
+    else if (st === 'betting_off_for_league') msg = ['Decision', 'Betting is off for this league.'];
+    else if (st === 'no_forecast') msg = ['Decision', 'No forecast yet, so no bet decision.'];
+    else if (st === 'injury_data_missing') msg = ['Decision', 'Not bet: injury reports missing, forecast not trusted.'];
+    else if (st === 'no_price') msg = ['Decision', 'Not bet: no DraftKings price available.'];
+    else msg = ['Decision', st === 'evaluated' ? 'No bet. No candidates were stored.' : 'No decision yet.'];
+    b.appendChild(gRow(msg[0], msg[1], ''));
+    if (extra && (nul(st) || st === 'not_in_window') && !frozen) { const f = fairLine(); if (f) b.appendChild(f); }
+  }
+  return b;
+}
+function gameTile(g) {
+  const c = el('div', 'card gtile');
+  const top = el('div', 'top');
+  top.append(el('span', 'small', String(g.league || '').toUpperCase() + ' · ' + fmtTime(g.tip_utc)), el('span', 'small', gameStatus(g)));
+  c.appendChild(top);
+  c.appendChild(el('div', 'name', (g.away_name || '?') + ' @ ' + (g.home_name || '?')));
+  c.append(gameModelBlock(g), gameDecisionBlock(g));
+  return c;
+}
+function renderGames(s) {
+  s.appendChild(leagueChips());
+  const box = el('div', 'gsearchwrap');
+  const inp = el('input', 'gsearch'); inp.type = 'search'; inp.placeholder = 'Search team'; inp.value = state.gq; inp.setAttribute('aria-label', 'Search team');
+  box.appendChild(inp);
+  s.appendChild(box);
+  const st = el('div', 'stack tight');
+  s.appendChild(st);
+  const fill = () => {
+    st.replaceChildren();
+    if (!Array.isArray(state.gm)) { st.appendChild(el('p', 'empty', 'Games not available yet')); return; }
+    const q = state.gq.trim().toLowerCase();
+    const list = state.gm.filter((g) => inLeague(g) && (!q || String(g.home_name || '').toLowerCase().includes(q) || String(g.away_name || '').toLowerCase().includes(q)))
+      .sort((a, b) => new Date(a.tip_utc) - new Date(b.tip_utc));
+    if (!list.length) st.appendChild(el('p', 'empty', state.gm.length ? 'No games match.' : 'No games today.'));
+    list.forEach((g) => st.appendChild(gameTile(g)));
+  };
+  inp.addEventListener('input', () => { state.gq = inp.value; fill(); });
+  fill();
 }
 
 function renderBets(s) {
@@ -603,7 +764,7 @@ function renderAlerts(s) {
   s.appendChild(st);
 }
 
-const TABS = [['today', 'Today'], ['settled', 'Settled'], ['results', 'Results'], ['alerts', 'Alerts']];
+const TABS = [['today', 'Today'], ['games', 'Games'], ['settled', 'Settled'], ['results', 'Results'], ['alerts', 'Alerts']];
 function renderTabs() {
   const n = $('tabs'); n.replaceChildren(); n.className = 'navbar';
   const open = state.detail !== null ? state.bets.find((x) => x.bet_id === state.detail) : null;
@@ -672,6 +833,7 @@ function render() {
   s.appendChild(appHeader());
   if (state.detail !== null) renderDetail(s);
   else if (state.tab === 'results') renderResults(s);
+  else if (state.tab === 'games') renderGames(s);
   else if (state.tab === 'settled') renderBets(s);
   else if (state.tab === 'alerts') renderAlerts(s);
   else renderToday(s);
