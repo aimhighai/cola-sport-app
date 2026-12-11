@@ -524,7 +524,7 @@ function renderDetail(s) {
   const wp = kv('Win probability', chanceText(b));
   if (isBlended(b)) { const o = el('div', 'small', 'Old rule: averaged with the DraftKings price'); o.style.opacity = '0.7'; wp.appendChild(o); }
   const g = el('div', 'grid2');
-  g.append(wp, kv('Predicted result', predictedText(b)),
+  g.append(wp, (() => { const d = kv('', predictedText(b)); d.firstChild.remove(); return d; })(),
     kv('Expected profit', nul(b.ev) ? null : evText(b.ev) + ' per $100', 'acctxt'),
     kv('Stake', stakeUsd(b)));
   main.append(r0, bp); if (bk) main.appendChild(bk); main.appendChild(g);
