@@ -109,6 +109,7 @@ function icon(name, size, color) {
   return s;
 }
 const NA = 'not available yet';
+const CLV_NOTE = 'Positive means we got a better price than the market closed at; a quality check, not profit.';
 const naSpan = () => el('span', 'na', NA);
 const nul = (v) => v === null || v === undefined;
 function kv(k, v, cls) {
@@ -121,7 +122,7 @@ function kv(k, v, cls) {
 }
 function col(gap) { const d = el('div'); d.style.cssText = 'display:flex;flex-direction:column;gap:' + (gap || '2px'); return d; }
 
-let state = { tab: 'today', league: 'all', bets: [], lineNow: {}, injuries: {}, results: [], fresh: [], detail: null, games: null, gm: null, gq: '', reminders: [], remindersErr: false, remOpen: {} };
+let state = { tab: 'today', league: 'all', bets: [], lineNow: {}, injuries: {}, results: [], fresh: [], detail: null, games: null, gm: null, gq: '', reminders: [], remindersErr: false, remOpen: {}, gOpen: {} };
 let timer = null;
 // Portrait only: manifest "orientation" covers the installed app; the runtime lock covers the rest (Android Chrome
 // accepts it in standalone/fullscreen; a rejection in a plain tab is ignored).
@@ -203,12 +204,12 @@ const freshFor = (byChip) => (byChip && state.league !== 'all' ? state.fresh.fil
 function banners(byChip) {
   const w = el('div', 'banners');
   for (const f of freshFor(byChip)) {
-    const stale = (f.odds_age_min ?? 1e9) > 90;
-    const d = el('div', 'banner' + (f.bet_selection === 'paused' ? ' paused' : stale && f.bet_selection !== 'off-season' ? ' stale' : ''));
+    const stale = ColaLogic.oddsProblem(f);
+    const d = el('div', 'banner' + (f.bet_selection === 'paused' ? ' paused' : stale ? ' stale' : ''));
     d.textContent = f.league.toUpperCase() + ': odds ' + (f.odds_age_min === null ? 'never' : fmtNum(f.odds_age_min, 0) + ' min old') +
       ', model ' + (f.prediction_age_min === null ? 'never' : fmtNum(f.prediction_age_min, 0) + ' min') +
       ', injuries ' + (f.injury_age_min === null ? 'never' : fmtNum(f.injury_age_min, 0) + ' min') +
-      ', next run ' + fmtTime(f.next_run_at) + (f.bet_selection ? ' - ' + betStatus(f) : '');
+      ', next run ' + fmtTime(f.next_run_at) + (f.bet_selection ? ' - ' + betStatus(f) : '') + (stale ? ' - Odds problem: pull missed' : '');
     w.appendChild(d);
   }
   return w;
@@ -286,19 +287,19 @@ function dataStatus() {
   const names = (arr) => arr.map((f) => f.league.toUpperCase()).join(', ');
   const live = fr.filter((f) => f.bet_selection === 'live');
   const paused = fr.filter((f) => f.bet_selection === 'paused');
-  const stale = live.filter((f) => (f.odds_age_min ?? 1e9) > 90);
+  const stale = live.filter((f) => ColaLogic.oddsProblem(f));
   const lines = [];
   if (live.length) lines.push(['In season: ' + names(live), 'pos']);
   else if (!paused.length) lines.push(['No league in season', 'na']);
   if (paused.length) lines.push(['Paused: ' + names(paused), 'neg']);
-  if (stale.length) lines.push(['Stale odds: ' + names(stale), 'neg']);
+  if (stale.length) lines.push(['Odds problem: pull missed: ' + names(stale), 'neg']);
   return lines;
 }
 
 function renderToday(s) {
   s.appendChild(leagueChips());
   const pending = state.bets.filter((b) => nul(b.result) && inLeague(b));
-  const dk = pending.filter((b) => b.is_draftkings), other = pending.filter((b) => !b.is_draftkings);
+  const dk = pending.filter((b) => b.is_draftkings);
   const sum = el('section', 'sumrow');
   const c1 = el('div');
   if (Array.isArray(state.games)) {
@@ -329,10 +330,11 @@ function renderToday(s) {
     st.appendChild(em);
   } else if (!dk.length) st.appendChild(el('p', 'empty', 'No pending DraftKings bets.'));
   dk.forEach((b) => st.appendChild(betCard(b)));
-  if (other.length) {
-    const h2 = el('div', 'sechead'); h2.style.padding = '8px 0 0'; h2.appendChild(el('h2', '', 'Other books - not your price (' + other.length + ')'));
-    st.appendChild(h2);
-    other.forEach((b) => st.appendChild(betCard(b)));
+  const gt = state.bets.filter((b) => b.is_draftkings && inLeague(b) && ColaLogic.gradedToday(b));
+  if (gt.length) {
+    const gh2 = el('div', 'sechead'); gh2.style.padding = '8px 0 0'; gh2.appendChild(el('h2', '', 'Graded today (' + gt.length + ')'));
+    st.appendChild(gh2);
+    gt.forEach((b) => st.appendChild(betCard(b)));
   }
   st.appendChild(el('p', 'small', 'PASS cards (games with no bet) are not available yet. EV is shown on Bet detail only.'));
   s.appendChild(st);
@@ -468,7 +470,15 @@ function gameTile(g) {
   top.append(el('span', 'small', String(g.league || '').toUpperCase() + ' · ' + fmtTime(g.tip_utc)), el('span', 'small', gameStatus(g)));
   c.appendChild(top);
   c.appendChild(el('div', 'name', (g.away_name || '?') + ' @ ' + (g.home_name || '?')));
-  c.append(gameModelBlock(g), gameDecisionBlock(g));
+  const key = String(g.game_id ?? (g.league + '|' + g.away_name + '|' + g.home_name + '|' + g.tip_utc));
+  const body = el('div', 'gbody');
+  body.append(gameModelBlock(g), gameDecisionBlock(g));
+  const apply = () => { const o = !!state.gOpen[key]; body.hidden = !o; c.classList.toggle('open', o); c.setAttribute('aria-expanded', o ? 'true' : 'false'); };
+  c.setAttribute('role', 'button'); c.tabIndex = 0;
+  c.addEventListener('click', () => { state.gOpen[key] = !state.gOpen[key]; apply(); });
+  c.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); c.click(); } });
+  apply();
+  c.appendChild(body);
   return c;
 }
 function renderGames(s) {
@@ -501,26 +511,14 @@ function renderBets(s) {
   s.appendChild(st);
 }
 
-// ---- Results: DraftKings-only dollar profit from staked units leads; other books apart; CLV second ----
-function agg(rows) {
-  const a = { n: 0, wins: 0, losses: 0, pushes: 0, pending: 0, flat: 0, staked: 0, clvW: 0, clvN: 0 };
-  for (const r of rows) {
-    a.n += r.n; a.wins += r.wins; a.losses += r.losses; a.pushes += r.pushes; a.pending += r.pending;
-    a.flat += Number(r.flat_units || 0); a.staked += Number(r.staked_units || 0);
-    if (!nul(r.avg_clv)) { a.clvW += Number(r.avg_clv) * r.n; a.clvN += r.n; }
-  }
-  a.clv = a.clvN ? a.clvW / a.clvN : null; // n-weighted mean of the per-row averages
-  return a;
-}
+// ---- Results: DraftKings only; profit = staked units x $100 (1 unit = 1% of the $10,000 bankroll); beat-the-closing-line second ----
+const agg = ColaLogic.agg; // logic.js
 function byLeague(scope) {
   const m = {};
   for (const r of state.results.filter((x) => x.scope === scope && x.league !== 'all')) (m[r.league] = m[r.league] || []).push(r);
   return Object.keys(m).sort().map((lg) => [lg, agg(m[lg])]);
 }
-function totalOf(scope) {
-  const all = state.results.filter((r) => r.scope === scope && r.league === 'all');
-  return agg(all.length ? all : state.results.filter((r) => r.scope === scope));
-}
+const totalOf = (scope) => ColaLogic.totalOf(state.results, scope);
 function gateBar(n) {
   const bar = el('div', 'bar'); const f = el('div'); f.style.width = Math.min(100, (n / GATE_N) * 100) + '%'; bar.appendChild(f); return bar;
 }
@@ -532,8 +530,8 @@ function leagueRow(lg, a) {
   const gt = el('div', 'r2', 'n ' + a.n + ' / ' + GATE_N.toLocaleString('en-US') + ' toward the gate · pending ' + a.pending);
   row.appendChild(gt);
   const bar = gateBar(a.n); bar.style.marginTop = '6px'; row.appendChild(bar);
-  if (a.flat < 0 && a.n > 0) row.appendChild(el('div', 'loser', 'The model is losing.'));
-  row.appendChild(el('div', 'r2', 'Second: avg CLV ' + (a.clv === null ? '-' : fmtSigned(a.clv, 4))));
+  if (a.staked < 0 && a.n > 0) row.appendChild(el('div', 'loser', 'The model is losing.'));
+  row.appendChild(el('div', 'r2', 'Beat the closing line ' + (a.clv === null ? '-' : fmtSigned(a.clv, 4))));
   return row;
 }
 function tableHead() {
@@ -553,14 +551,15 @@ function renderResults(s) {
   const t = el('h2', '', 'Money gate'); t.style.margin = '0';
   gh.append(t, el('span', 'sub', 'n ' + dk.n + ' / ' + GATE_N.toLocaleString('en-US') + ' toward the gate'));
   gate.append(gh, gateBar(dk.n));
-  const gn = el('div', 'small', 'Real stakes start after 1,000 paper bets with positive closing line value.'); gn.style.marginTop = '10px';
+  const gn = el('div', 'small', 'Real stakes start after 1,000 paper bets that beat the closing line.'); gn.style.marginTop = '10px';
   gate.appendChild(gn);
-  if (dk.flat < 0 && dk.n > 0) gate.appendChild(el('div', 'loser', 'The model is losing.'));
+  if (dk.staked < 0 && dk.n > 0) gate.appendChild(el('div', 'loser', 'The model is losing.'));
   st.appendChild(gate);
   const tiles = el('section', 'tiles'); tiles.style.padding = '0';
   const tile = (k, v, cls) => { const d = el('div', 'tile'); d.appendChild(el('div', 'small', k)); const b = el('div', 'big ' + (cls || '')); if (v === null) b.appendChild(el('span', 'na', NA)); else b.textContent = v; d.appendChild(b); return d; };
-  tiles.append(tile('Profit', usdSigned(dk.staked * UNIT_USD), sign(dk.staked)), tile('Avg CLV', dk.clv === null ? '-' : fmtSigned(dk.clv, 4), 'blue'), tile('Paper ROI', null));
+  tiles.append(tile('Profit', usdSigned(dk.staked * UNIT_USD), sign(dk.staked)), tile('Beat the closing line', dk.clv === null ? '-' : fmtSigned(dk.clv, 4), 'blue'), tile('Paper ROI', null));
   st.appendChild(tiles);
+  st.appendChild(el('div', 'small', CLV_NOTE));
   const lg = el('section', 'panel');
   lg.appendChild(el('h2', '', 'By league (DraftKings)'));
   lg.appendChild(tableHead());
@@ -572,14 +571,6 @@ function renderResults(s) {
     const d = el('div', 'lrow dim'); const o = el('div', 'r1'); o.append(el('span', '', name.toUpperCase()), el('span', '', txt), el('span'), el('span')); d.appendChild(o); lg.appendChild(d);
   }
   st.appendChild(lg);
-  const oth = byLeague('other');
-  if (oth.length) {
-    const op = el('section', 'panel');
-    op.appendChild(el('h2', '', 'Other books - not your price'));
-    op.appendChild(tableHead());
-    oth.forEach(([k, a]) => op.appendChild(leagueRow(k, a)));
-    st.appendChild(op);
-  }
   const cal = el('section', 'panel'); cal.appendChild(el('h2', '', 'Calibration')); cal.appendChild(el('div', 'na', 'Calibration buckets: ' + NA));
   st.appendChild(cal);
   s.appendChild(st);
@@ -720,15 +711,16 @@ function renderDetail(s) {
   g3.append(mk3('Open', openText(b, ln)), mk3('Now', ln ? fmtLine(ln.now_line) + ' ' + fmtPrice(ln.now_price) : '-'),
     mk3('Close', nul(b.close_line) ? 'pending' : fmtLine(b.close_line) + ' ' + fmtPrice(b.close_price)));
   mv.appendChild(g3);
-  mv.appendChild(el('div', 'small', 'Bet at ' + (nul(b.line) ? 'ML' : fmtLine(b.line)) + ' ' + fmtPrice(b.price) + (ln ? '; now as of ' + fmtTime(ln.now_as_of) : '') + '. Closing line value is graded at tip-off.'));
+  mv.appendChild(el('div', 'small', 'Bet at ' + (nul(b.line) ? 'ML' : fmtLine(b.line)) + ' ' + fmtPrice(b.price) + (ln ? '; now as of ' + fmtTime(ln.now_as_of) : '') + '. Beat the closing line is graded at tip-off.'));
   st.appendChild(mv);
 
   const rs = el('section', 'panel pstack');
   rs.appendChild(el('h2', '', 'Result'));
   const g4 = el('div', 'grid2');
   g4.append(kv('Result', outcomeText(b) || 'pending'), kv('Score', nul(b.home_score) ? '-' : b.away_score + ' - ' + b.home_score),
-    kv('CLV', nul(b.clv) ? '-' : fmtSigned(b.clv, 4)), kv('Game status', gameStatus(b)));
+    kv('Beat the closing line', nul(b.clv) ? '-' : fmtSigned(b.clv, 4)), kv('Game status', gameStatus(b)));
   rs.appendChild(g4);
+  rs.appendChild(el('div', 'small', CLV_NOTE));
   st.appendChild(rs);
 
   const inj = state.injuries[b.bet_id] || [];
@@ -749,7 +741,7 @@ function renderAlerts(s) {
   const lt = el('h2', 'sub', 'Latest'); lt.style.cssText = 'margin:4px 0 0;font-size:13px;font-weight:600'; st.appendChild(lt);
   const n = el('div', 'note'); const nt = el('div', 'neg', 'Push notifications not available yet'); nt.style.cssText = 'font-weight:700;overflow-wrap:anywhere'; n.appendChild(nt); st.appendChild(n);
   const sec = el('section', 'panel'); sec.style.padding = '4px 16px';
-  for (const [t, d] of [['New bet decisions', 'Sent one hour before tip-off'], ['Line moves on pending bets', 'When the edge appears or disappears'], ['Injury changes on pending bets', 'From the official injury report'], ['Morning summary', 'Results, profit and CLV at 7:00 AM'], ['Data failures', 'A source is late and bets are paused']]) {
+  for (const [t, d] of [['New bet decisions', 'Sent one hour before tip-off'], ['Line moves on pending bets', 'When the edge appears or disappears'], ['Injury changes on pending bets', 'From the official injury report'], ['Morning summary', 'Results, profit and beat the closing line at 7:00 AM'], ['Data failures', 'A source is late and bets are paused']]) {
     const l = el('label', 'sw'); const tx = el('span'); tx.append(el('div', 't', t), el('div', 'd', d));
     const cb = el('input'); cb.type = 'checkbox';
     const key = 'notif:' + t;

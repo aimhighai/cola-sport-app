@@ -127,3 +127,4 @@ button{font:inherit;color:var(--fg);cursor:pointer}
 .gv{font-weight:400;font-size:13px;line-height:1.35}
 .gsearchwrap{padding:0 20px 12px}
 .gsearch{width:100%;font:inherit;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
+.gtile{cursor:pointer}.gtile .gbody[hidden]{display:none}.gtile .name::after{content:"\25BE";float:right;color:var(--mut);margin-left:8px}.gtile.open .name::after{content:"\25B4"}
