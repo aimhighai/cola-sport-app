@@ -299,7 +299,7 @@ function dataStatus() {
 function renderToday(s) {
   s.appendChild(leagueChips());
   const pending = state.bets.filter((b) => nul(b.result) && inLeague(b));
-  const dk = pending.filter((b) => b.is_draftkings), other = pending.filter((b) => !b.is_draftkings);
+  const dk = pending.filter((b) => b.is_draftkings);
   const sum = el('section', 'sumrow');
   const c1 = el('div');
   if (Array.isArray(state.games)) {
@@ -330,11 +330,6 @@ function renderToday(s) {
     st.appendChild(em);
   } else if (!dk.length) st.appendChild(el('p', 'empty', 'No pending DraftKings bets.'));
   dk.forEach((b) => st.appendChild(betCard(b)));
-  if (other.length) {
-    const h2 = el('div', 'sechead'); h2.style.padding = '8px 0 0'; h2.appendChild(el('h2', '', 'Other books - not your price (' + other.length + ')'));
-    st.appendChild(h2);
-    other.forEach((b) => st.appendChild(betCard(b)));
-  }
   const gt = state.bets.filter((b) => b.is_draftkings && inLeague(b) && ColaLogic.gradedToday(b));
   if (gt.length) {
     const gh2 = el('div', 'sechead'); gh2.style.padding = '8px 0 0'; gh2.appendChild(el('h2', '', 'Graded today (' + gt.length + ')'));
