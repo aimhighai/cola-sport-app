@@ -61,8 +61,6 @@ function predictedText(b) {
 }
 const evText = (ev) => { const d = Number((Number(ev) * 100).toFixed(2)); return (d > 0 ? '+' : d < 0 ? '-' : '') + '$' + Math.abs(d).toFixed(2); };
 const pctText = (p) => fmtNum(Number(p) * 100, 1) + '%';
-const BLEND_FIXED_UTC = Date.UTC(2026, 11, 11, 0, 7); // bets decided before this carry the 50/50 blend in p_model
-const isBlended = (b) => b.as_of && new Date(b.as_of).getTime() < BLEND_FIXED_UTC;
 const chanceText = (b) => (nul(b.p_model) ? null : pctText(b.p_model));
 const fmtTime = (t) => (t ? new Date(t).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }) : '-');
 
@@ -521,10 +519,11 @@ function renderDetail(s) {
   r0.append(el('span', 'badge', /paper/i.test(b.mode || 'paper') ? 'PAPER BET' : String(b.mode).toUpperCase()), el('span', 'small', 'Decided ' + fmtTime(b.as_of)));
   const bp = el('div', 'bigpick'); bp.append(pickText(b) + ' ', el('span', '', fmtPrice(b.price)));
   const bk = b.is_draftkings ? null : el('div', 'sub', b.book + ' - not your price');
-  const wp = kv('Win probability', chanceText(b));
-  if (isBlended(b)) { const o = el('div', 'small', 'Old rule: averaged with the DraftKings price'); o.style.opacity = '0.7'; wp.appendChild(o); }
+  const wp = kv('', nul(b.p_model) ? null : 'Win probability ' + pctText(b.p_model)); wp.firstChild.remove();
+  const pr = kv('', predictedText(b)); pr.firstChild.remove();
+  for (const c of [wp, pr]) c.classList.add('topcell');
   const g = el('div', 'grid2');
-  g.append(wp, (() => { const d = kv('', predictedText(b)); d.firstChild.remove(); return d; })(),
+  g.append(wp, pr,
     kv('Expected profit', nul(b.ev) ? null : evText(b.ev) + ' per $100', 'acctxt'),
     kv('Stake', stakeUsd(b)));
   main.append(r0, bp); if (bk) main.appendChild(bk); main.appendChild(g);
