@@ -59,7 +59,7 @@ function predictedText(b) {
   if (t === null || b.bet_kind === 'prop' || b.market === 'total' || b.market === 'moneyline' || b.side === 'over' || b.side === 'under' || nul(b.fair_spread_home)) return t;
   return t === 'Even game' ? t : t.replace(' by ', ' win by ') + ' pts';
 }
-const evText = (ev) => { const d = Number(ev) * 100; return (d > 0 ? '+' : d < 0 ? '-' : '') + '$' + Math.abs(d).toFixed(2); };
+const evText = (ev) => { const d = Number((Number(ev) * 100).toFixed(2)); return (d > 0 ? '+' : d < 0 ? '-' : '') + '$' + Math.abs(d).toFixed(2); };
 const pctText = (p) => fmtNum(Number(p) * 100, 1) + '%';
 const BLEND_FIXED_UTC = Date.UTC(2026, 11, 11, 0, 7); // bets decided before this carry the 50/50 blend in p_model
 const isBlended = (b) => b.as_of && new Date(b.as_of).getTime() < BLEND_FIXED_UTC;
