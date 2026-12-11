@@ -19,6 +19,10 @@ t('odds 100 min old but pull landed at slot: no problem (old 90-min rule gone)',
 t('never any odds after grace: problem', () => assert.equal(L.oddsProblem(f({ latest_odds_at: null }), T('2026-12-12T00:00:00Z')), true));
 t('off-season never flagged', () => assert.equal(L.oddsProblem(f({ bet_selection: 'off-season', latest_odds_at: null }), T('2026-12-12T00:00:00Z')), false));
 t('no last_run_at (view not migrated): not flagged', () => assert.equal(L.oddsProblem({ bet_selection: 'live', latest_odds_at: null }, T('2026-12-12T00:00:00Z')), false));
+t('odds_due false + stale odds: no problem', () => assert.equal(L.oddsProblem(f({ odds_due: false, latest_odds_at: '2026-12-11T22:00:00Z' }), T('2026-12-11T23:38:00Z')), false));
+t('odds_due true + stale odds: problem', () => assert.equal(L.oddsProblem(f({ odds_due: true, latest_odds_at: '2026-12-11T22:00:00Z' }), T('2026-12-11T23:38:00Z')), true));
+t('odds_due missing + stale odds: problem', () => assert.equal(L.oddsProblem(f({ latest_odds_at: '2026-12-11T22:00:00Z' }), T('2026-12-11T23:38:00Z')), true));
+t('odds_due null + stale odds: problem', () => assert.equal(L.oddsProblem(f({ odds_due: null, latest_odds_at: '2026-12-11T22:00:00Z' }), T('2026-12-11T23:38:00Z')), true));
 
 // #79 graded today in Pacific time
 const now = T('2026-12-12T03:00:00Z'); // Dec 11 19:00 PT
