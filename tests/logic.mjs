@@ -68,6 +68,18 @@ t('#97 mismatch with stored adjustment is flagged', () => {
   const x = JSON.parse(JSON.stringify(inj)); x.adjustment = 1.5;
   assert.ok(L.injuryLines(x, 'Heat', 'Knicks').some((l) => /^Note: player figures sum/.test(l)));
 });
+t('value_used drives the figures when present; old rows (value only) still work', () => {
+  const x = JSON.parse(JSON.stringify(inj));
+  x.value_mode = 'box_score';
+  x.players.forEach((p) => { p.value_used = p.value; p.value = 0.5; }); // raw plus-minus differs, must be ignored
+  const e = L.injuryEffects(x);
+  assert.equal(e.matches, true);
+  assert.deepEqual([...L.injuryLines(x, 'Heat', 'Knicks')], [...L.injuryLines(inj, 'Heat', 'Knicks')]);
+  x.players[0].value_used = 0.0494; // value_used changes the effect, adjustment no longer matches
+  assert.ok(L.injuryLines(x, 'Heat', 'Knicks').some((l) => /^Note: player figures sum/.test(l)));
+  const y = JSON.parse(JSON.stringify(inj)); y.players[1].value_used = null; // null falls back to value
+  assert.equal(L.injuryEffects(y).matches, true);
+});
 t('#97 missing name falls back to player id; no players gives null', () => {
   const x = JSON.parse(JSON.stringify(inj)); delete x.players[0].name;
   assert.ok(L.injuryLines(x, 'Heat', 'Knicks')[0].startsWith('Player #1 (Heat)'));
