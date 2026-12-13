@@ -43,8 +43,9 @@ var ColaLogic = (function () {
     const b = Number(inp.b);
     const rows = [];
     for (const p of inp.players) {
-      if (!num(p.weight) || !num(p.usual_min) || !num(p.value)) continue;
-      const mag = b * Number(p.weight) * Number(p.usual_min) * Number(p.value);
+      const val = num(p.value_used) ? p.value_used : p.value; // value_used = what entered the adjustment; old rows only have value
+      if (!num(p.weight) || !num(p.usual_min) || !num(val)) continue;
+      const mag = b * Number(p.weight) * Number(p.usual_min) * Number(val);
       rows.push({ id: p.player_id, name: p.name || null, side: p.side, status: p.status || '', home: p.side === 'home' ? -mag : mag });
     }
     const sum = (f) => rows.filter(f).reduce((a, r) => a + r.home, 0);
