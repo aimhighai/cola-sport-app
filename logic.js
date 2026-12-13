@@ -33,5 +33,56 @@ var ColaLogic = (function () {
     return a;
   }
   const totalOf = (results, scope) => agg(results.filter((r) => r.scope === scope && r.league !== 'all'));
-  return { oddsProblem, ptDay, gradedToday, agg, totalOf, GRACE_MIN };
+  // ---- Injury figures (#96 wording, #97 per player). Built only from the stored prediction inputs, so they follow
+  // whatever values the model stored. One player's effect on the HOME margin = b x weight x usual_min x value,
+  // minus for a home player, plus for an away player (same rule as av_game_features / build_row).
+  const num = (v) => !nul(v) && v !== '' && Number.isFinite(Number(v));
+  const r1 = (v) => Math.round(Number(v) * 10) / 10;
+  function injuryEffects(inp) {
+    if (!inp || !Array.isArray(inp.players) || !num(inp.b)) return null;
+    const b = Number(inp.b);
+    const rows = [];
+    for (const p of inp.players) {
+      if (!num(p.weight) || !num(p.usual_min) || !num(p.value)) continue;
+      const mag = b * Number(p.weight) * Number(p.usual_min) * Number(p.value);
+      rows.push({ id: p.player_id, name: p.name || null, side: p.side, status: p.status || '', home: p.side === 'home' ? -mag : mag });
+    }
+    const sum = (f) => rows.filter(f).reduce((a, r) => a + r.home, 0);
+    const total = sum(() => true);
+    const adj = num(inp.adjustment) ? Number(inp.adjustment) : null;
+    return { rows, homeTotal: sum((r) => r.side === 'home'), awayTotal: sum((r) => r.side === 'away'), total,
+      adjustment: adj, matches: adj === null ? null : Math.abs(total - adj) <= 0.1 };
+  }
+  // Points toward a team: positive home margin favours the home team.
+  const towardText = (m, hn, an) => (Math.abs(m) < 0.05 ? 'no change' : (m > 0 ? hn : an) + ' +' + r1(Math.abs(m)).toFixed(1));
+  const statusWord = (s) => String(s || '').replace(/_/g, ' ').toLowerCase();
+  function injuryLines(inp, hn, an) {
+    const e = injuryEffects(inp);
+    if (!e || !e.rows.length) return null;
+    const out = [];
+    for (const r of e.rows) {
+      out.push((r.name || 'Player #' + r.id) + ' (' + (r.side === 'home' ? hn : an) + ') ' + (statusWord(r.status) || 'listed') + ': ' + towardText(r.home, hn, an));
+    }
+    out.push(hn + ' players: ' + towardText(e.homeTotal, hn, an));
+    out.push(an + ' players: ' + towardText(e.awayTotal, hn, an));
+    out.push('Injury total: ' + towardText(e.total, hn, an));
+    if (e.matches === false) out.push('Note: player figures sum to ' + r1(e.total).toFixed(1) + ' but the stored adjustment is ' + r1(e.adjustment).toFixed(1) + ' (home margin).');
+    return out;
+  }
+  // "Warriors: 2 out or limited, Cavaliers: 1". Counts the key players (top_missing ids) by team; falls back to all listed.
+  function injuryCountText(inp, hn, an) {
+    if (!inp || !Array.isArray(inp.players)) return null;
+    const key = Array.isArray(inp.top_missing) ? inp.top_missing : [];
+    let list = key.length ? inp.players.filter((p) => key.includes(p.player_id)) : inp.players;
+    if (!list.length) list = inp.players;
+    const h = list.filter((p) => p.side === 'home').length, a = list.filter((p) => p.side === 'away').length;
+    const parts = [];
+    if (h) parts.push(hn + ': ' + h);
+    if (a) parts.push(an + ': ' + a);
+    if (!parts.length) return null;
+    return parts.map((t, i) => (i === 0 ? t + ' out or limited' : t)).join(', ');
+  }
+  // Prefer the view's named players (app_bets.availability_players) over the id-only list inside inputs.
+  const withNamedPlayers = (inp, viewPlayers) => (inp ? Object.assign({}, inp, { players: Array.isArray(viewPlayers) ? viewPlayers : inp.players }) : inp);
+  return { withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, gradedToday, agg, totalOf, GRACE_MIN };
 })();
