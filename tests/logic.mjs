@@ -32,6 +32,9 @@ t('today graded bet: in Today, not in Settled', () => assert.equal(tab({ result:
 t('yesterday graded bet: in Settled', () => assert.equal(tab({ result: 'loss', tip_utc: '2026-12-12T01:00:00Z', graded_at: '2026-12-12T05:00:00Z' }), 'settled'));
 t('tip 23:30 PT Dec 11 (07:30Z Dec 12) is Dec 11: past', () => assert.equal(tab({ result: null, tip_utc: '2026-12-12T07:30:00Z' }), 'settled'));
 t('tip 00:10 PT Dec 12 (08:10Z) is today', () => assert.equal(tab({ result: null, tip_utc: '2026-12-12T08:10:00Z' }), 'today'));
+t('yesterday ungraded: awaiting result', () => assert.equal(L.awaiting({ result: null, tip_utc: '2026-12-12T03:00:00Z' }, now), true));
+t('today ungraded / yesterday graded: not awaiting', () => { assert.equal(L.awaiting({ result: null, tip_utc: '2026-12-12T17:00:00Z' }, now), false); assert.equal(L.awaiting({ result: 'win', tip_utc: '2026-12-12T03:00:00Z' }, now), false); });
+t('app.js labels awaiting bets', () => assert.match(readFileSync(new URL('app.js', root), 'utf8'), /AWAITING RESULT[\s\S]*Awaiting result/));
 t('tomorrow bet: in neither tab', () => assert.equal(tab({ result: null, tip_utc: '2026-12-13T20:00:00Z' }), 'none'));
 
 // #82 totals: roll-up rows (league all) must not be added to the per-league rows

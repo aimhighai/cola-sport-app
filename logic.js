@@ -24,6 +24,8 @@ var ColaLogic = (function () {
     const d = ptDay(b.tip_utc), t = ptDay(nul(now) ? Date.now() : now);
     return d === t ? 'today' : d < t ? 'past' : 'future';
   }
+  // Ungraded bet on an earlier Pacific date: shown in Settled as 'Awaiting result'.
+  const awaiting = (b, now) => nul(b.result) && betDay(b, now) === 'past';
   // Results totals from app_results rows of one scope: sum of the per-league rows only (the roll-up rows with
   // league 'all' repeat the same bets once per bet_kind and once overall, so adding them would double count).
   function agg(rows) {
@@ -89,5 +91,5 @@ var ColaLogic = (function () {
   }
   // Prefer the view's named players (app_bets.availability_players) over the id-only list inside inputs.
   const withNamedPlayers = (inp, viewPlayers) => (inp ? Object.assign({}, inp, { players: Array.isArray(viewPlayers) ? viewPlayers : inp.players }) : inp);
-  return { withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, agg, totalOf, GRACE_MIN };
+  return { withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, awaiting, agg, totalOf, GRACE_MIN };
 })();

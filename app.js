@@ -225,6 +225,7 @@ function betCard(b) {
   top.append(el('span', 'small', b.league.toUpperCase() + ' · ' + fmtTime(b.tip_utc)));
   let badge;
   if (b.result) badge = el('span', 'badge ' + (b.result === 'win' ? 'win' : b.result === 'loss' ? 'loss' : 'out'), b.result.toUpperCase());
+  else if (ColaLogic.awaiting(b)) badge = el('span', 'badge out', 'AWAITING RESULT');
   else badge = b.is_draftkings ? el('span', 'badge', 'BET') : el('span', 'badge out', 'NOT YOUR PRICE');
   top.appendChild(badge);
   c.appendChild(top);
@@ -236,8 +237,9 @@ function betCard(b) {
   const foot = el('div', 'small');
   foot.style.marginTop = '8px';
   const ln = state.lineNow[b.bet_id];
-  const cd = el('span', 'cd', b.result ? '' : gameStatus(b));
-  if (!b.result) cd.dataset.bet = b.bet_id;
+  const aw = ColaLogic.awaiting(b);
+  const cd = el('span', 'cd', b.result ? '' : aw ? 'Awaiting result' : gameStatus(b));
+  if (!b.result && !aw) cd.dataset.bet = b.bet_id;
   let status = b.result ? outcomeText(b) : '';
   if (!b.result && ln && ln.now_price !== null && (ln.now_line !== ln.bet_line || ln.now_price !== ln.bet_price)) status += ' | now ' + fmtLine(ln.now_line) + ' ' + fmtPrice(ln.now_price);
   foot.append(cd, document.createTextNode(status && !b.result ? ' ' + status : status));
