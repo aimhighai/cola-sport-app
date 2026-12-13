@@ -24,14 +24,15 @@ t('odds_due true + stale odds: problem', () => assert.equal(L.oddsProblem(f({ od
 t('odds_due missing + stale odds: problem', () => assert.equal(L.oddsProblem(f({ latest_odds_at: '2026-12-11T22:00:00Z' }), T('2026-12-11T23:38:00Z')), true));
 t('odds_due null + stale odds: problem', () => assert.equal(L.oddsProblem(f({ odds_due: null, latest_odds_at: '2026-12-11T22:00:00Z' }), T('2026-12-11T23:38:00Z')), true));
 
-// #79 graded today in Pacific time
-const now = T('2026-12-12T03:00:00Z'); // Dec 11 19:00 PT
-t('graded today (Dec 11 PT), tipped Dec 10: shown', () => assert.equal(L.gradedToday({ result: 'win', tip_utc: '2026-12-11T01:00:00Z', graded_at: '2026-12-12T01:00:00Z' }, now), true));
-t('graded yesterday (Dec 10 PT), tipped today: not shown', () => assert.equal(L.gradedToday({ result: 'win', tip_utc: '2026-12-12T01:00:00Z', graded_at: '2026-12-11T01:00:00Z' }, now), false));
-t('graded 23:30 PT Dec 11 (07:30Z Dec 12): shown', () => assert.equal(L.gradedToday({ result: 'win', tip_utc: '2026-12-11T20:00:00Z', graded_at: '2026-12-12T07:30:00Z' }, now), true));
-t('graded 00:10 PT Dec 12 (08:10Z): not shown on Dec 11', () => assert.equal(L.gradedToday({ result: 'win', tip_utc: '2026-12-11T20:00:00Z', graded_at: '2026-12-12T08:10:00Z' }, now), false));
-t('no graded_at: not shown', () => assert.equal(L.gradedToday({ result: 'win', tip_utc: '2026-12-12T01:00:00Z' }, now), false));
-t('pending bet: not graded', () => assert.equal(L.gradedToday({ result: null, tip_utc: '2026-12-12T01:00:00Z', graded_at: '2026-12-12T01:00:00Z' }, now), false));
+// #99 tab placement by Pacific tip date. now = 2026-12-12 10:00 PT
+const now = T('2026-12-12T18:00:00Z');
+const tab = (b) => { const d = L.betDay(b, now); return d === 'today' ? 'today' : d === 'past' ? 'settled' : 'none'; };
+t('yesterday ungraded bet: not in Today (Settled, pending)', () => assert.equal(tab({ result: null, tip_utc: '2026-12-12T03:00:00Z' }), 'settled'));
+t('today graded bet: in Today, not in Settled', () => assert.equal(tab({ result: 'win', tip_utc: '2026-12-12T17:00:00Z', graded_at: '2026-12-12T18:00:00Z' }), 'today'));
+t('yesterday graded bet: in Settled', () => assert.equal(tab({ result: 'loss', tip_utc: '2026-12-12T01:00:00Z', graded_at: '2026-12-12T05:00:00Z' }), 'settled'));
+t('tip 23:30 PT Dec 11 (07:30Z Dec 12) is Dec 11: past', () => assert.equal(tab({ result: null, tip_utc: '2026-12-12T07:30:00Z' }), 'settled'));
+t('tip 00:10 PT Dec 12 (08:10Z) is today', () => assert.equal(tab({ result: null, tip_utc: '2026-12-12T08:10:00Z' }), 'today'));
+t('tomorrow bet: in neither tab', () => assert.equal(tab({ result: null, tip_utc: '2026-12-13T20:00:00Z' }), 'none'));
 
 // #82 totals: roll-up rows (league all) must not be added to the per-league rows
 const row = (league, bet_kind, scope, n, w, l, p, staked, clv) => ({ league, bet_kind, scope, n, wins: w, losses: l, pushes: p, pending: 0, flat_units: staked, staked_units: staked, avg_clv: clv });

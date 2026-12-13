@@ -298,8 +298,9 @@ function dataStatus() {
 
 function renderToday(s) {
   s.appendChild(leagueChips());
-  const pending = state.bets.filter((b) => nul(b.result) && inLeague(b));
-  const dk = pending.filter((b) => b.is_draftkings);
+  const todays = state.bets.filter((b) => inLeague(b) && ColaLogic.betDay(b) === 'today');
+  const dk = todays.filter((b) => b.is_draftkings && nul(b.result));
+  const shown = todays.filter((b) => b.is_draftkings || nul(b.result));
   const sum = el('section', 'sumrow');
   const c1 = el('div');
   if (Array.isArray(state.games)) {
@@ -314,28 +315,11 @@ function renderToday(s) {
   s.appendChild(sum);
   const dh = el('div', 'sechead'); dh.appendChild(el('h2', '', 'Data status')); s.appendChild(dh);
   s.appendChild(banners(true));
-  const sh = el('div', 'sechead'); sh.append(el('h2', '', 'Open bets (' + dk.length + ')'), el('span', 'small', 'Sorted by tip-off'));
+  const sh = el('div', 'sechead'); sh.append(el('h2', '', 'Today\'s bets (' + shown.length + ')'), el('span', 'small', 'Sorted by tip-off'));
   s.appendChild(sh);
   const st = el('div', 'stack tight');
-  if (!pending.length) {
-    const graded = state.bets.filter((b) => !nul(b.result) && inLeague(b)).length;
-    const em = el('p', 'empty');
-    if (!graded) em.textContent = 'No bets yet.';
-    else {
-      const lk = el('button', '', 'Settled');
-      lk.style.cssText = 'background:none;border:0;padding:0;color:var(--acc);text-decoration:underline;font:inherit';
-      lk.addEventListener('click', () => { state.tab = 'settled'; state.detail = null; render(); });
-      em.append(document.createTextNode('No open bets. ' + graded + ' graded bet' + (graded === 1 ? ' is' : 's are') + ' under '), lk, document.createTextNode('.'));
-    }
-    st.appendChild(em);
-  } else if (!dk.length) st.appendChild(el('p', 'empty', 'No pending DraftKings bets.'));
-  dk.forEach((b) => st.appendChild(betCard(b)));
-  const gt = state.bets.filter((b) => b.is_draftkings && inLeague(b) && ColaLogic.gradedToday(b));
-  if (gt.length) {
-    const gh2 = el('div', 'sechead'); gh2.style.padding = '8px 0 0'; gh2.appendChild(el('h2', '', 'Graded today (' + gt.length + ')'));
-    st.appendChild(gh2);
-    gt.forEach((b) => st.appendChild(betCard(b)));
-  }
+  if (!shown.length) st.appendChild(el('p', 'empty', 'No bets for today\'s games.'));
+  shown.forEach((b) => st.appendChild(betCard(b)));
   st.appendChild(el('p', 'small', 'PASS cards (games with no bet) are not available yet. EV is shown on Bet detail only.'));
   s.appendChild(st);
 }
@@ -539,7 +523,7 @@ function renderGames(s) {
 function renderBets(s) {
   s.appendChild(leagueChips());
   const st = el('div', 'stack tight');
-  const list = state.bets.filter((b) => !nul(b.result) && inLeague(b)).slice().reverse();
+  const list = state.bets.filter((b) => inLeague(b) && ColaLogic.betDay(b) === 'past').slice().reverse();
   if (!list.length) st.appendChild(el('p', 'empty', 'No settled bets yet.'));
   list.forEach((b) => st.appendChild(betCard(b)));
   s.appendChild(st);
@@ -805,7 +789,7 @@ const TABS = [['today', 'Today'], ['games', 'Games'], ['settled', 'Settled'], ['
 function renderTabs() {
   const n = $('tabs'); n.replaceChildren(); n.className = 'navbar';
   const open = state.detail !== null ? state.bets.find((x) => x.bet_id === state.detail) : null;
-  const active = state.detail !== null ? (open && nul(open.result) ? 'today' : 'settled') : state.tab;
+  const active = state.detail !== null ? (open && ColaLogic.betDay(open) === 'today' ? 'today' : 'settled') : state.tab;
   for (const [k, label] of TABS) {
     const b = el('button', k === active ? 'on' : ''); b.type = 'button';
     b.append(icon(k), document.createTextNode(label));
