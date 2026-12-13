@@ -43,10 +43,49 @@ t('DraftKings total = 17 bets, 9-8, +1.60 units = +$160 (no double count, other 
   assert.equal(Math.round(a.staked * 100) / 100, 1.6); assert.equal(Math.round(a.staked * 100), 160);
 });
 
+// #97 per-player injury effect, #96 team-named count. Knicks at Heat (Heat home), b 0.78.
+const inj = { b: 0.78, adjustment: -0.5, availability_status: 'ok', top_missing: [1, 3, 2],
+  players: [
+    { player_id: 1, name: 'Pelle Larsson', side: 'home', status: 'out', weight: 1, usual_min: 26, value: 0.0247 },
+    { player_id: 2, name: 'Jordan Clarkson', side: 'away', status: 'out', weight: 1, usual_min: 7, value: 0.0183 },
+    { player_id: 3, name: 'Miles McBride', side: 'away', status: 'out', weight: 1, usual_min: 17, value: -0.00754 } ] };
+t('#97 per-player lines name the team helped, totals, sum matches adjustment', () => {
+  const e = L.injuryEffects(inj);
+  assert.equal(e.matches, true);
+  assert.deepEqual([...L.injuryLines(inj, 'Heat', 'Knicks')], [
+    'Pelle Larsson (Heat) out: Knicks +0.5', 'Jordan Clarkson (Knicks) out: Heat +0.1', 'Miles McBride (Knicks) out: Knicks +0.1',
+    'Heat players: Knicks +0.5', 'Knicks players: no change', 'Injury total: Knicks +0.5']);
+});
+t('#97 values follow what is stored (flip a value sign, effect flips)', () => {
+  const x = JSON.parse(JSON.stringify(inj)); x.players[0].value = -0.0247; x.adjustment = 0.5;
+  const l = L.injuryLines(x, 'Heat', 'Knicks');
+  assert.equal(l[0], 'Pelle Larsson (Heat) out: Heat +0.5');
+});
+t('#97 mismatch with stored adjustment is flagged', () => {
+  const x = JSON.parse(JSON.stringify(inj)); x.adjustment = 1.5;
+  assert.ok(L.injuryLines(x, 'Heat', 'Knicks').some((l) => /^Note: player figures sum/.test(l)));
+});
+t('#97 missing name falls back to player id; no players gives null', () => {
+  const x = JSON.parse(JSON.stringify(inj)); delete x.players[0].name;
+  assert.ok(L.injuryLines(x, 'Heat', 'Knicks')[0].startsWith('Player #1 (Heat)'));
+  assert.equal(L.injuryLines({ b: 0.78, players: [] }, 'Heat', 'Knicks'), null);
+});
+t('#96 injury count names each team', () => {
+  const w = { top_missing: [10, 11, 12], players: [{ player_id: 10, side: 'away' }, { player_id: 11, side: 'away' }, { player_id: 12, side: 'home' }, { player_id: 13, side: 'away' }] };
+  assert.equal(L.injuryCountText(w, 'Cavaliers', 'Warriors'), 'Cavaliers: 1 out or limited, Warriors: 2');
+  assert.equal(L.injuryCountText({ top_missing: [12], players: w.players }, 'Cavaliers', 'Warriors'), 'Cavaliers: 1 out or limited');
+});
+
 // static guards on app.js
 const app = readFileSync(new URL('app.js', root), 'utf8');
 t('no Other books section on Results', () => assert.ok(!/byLeague\('other'\)|Other books - not your price'\)\);\n    op/.test(app)));
 t('no Avg CLV / bare CLV labels', () => { assert.ok(!/Avg CLV|kv\('CLV'/.test(app)); assert.ok(/Beat the closing line/.test(app)); });
 t('no hardcoded 90-minute stale rule or Stale odds label', () => assert.ok(!/> 90|Stale odds/.test(app)));
 t('note text present', () => assert.ok(app.includes('Positive means we got a better price than the market closed at; a quality check, not profit.')));
+t('#98 one shared builder used by Games tab and bet detail', () => {
+  assert.ok(/function whyBetBlocks/.test(app));
+  assert.equal((app.match(/whyBetBlocks\(/g) || []).length, 3); // definition + games tile + bet detail
+  assert.ok(!/gameModelBlock\(g\), gameDecisionBlock\(g\)/.test(app.replace(/function whyBetBlocks[^\n]*/, '')));
+});
+t('#96 old "key players out or limited" count without team is gone', () => assert.ok(!/' key player' \+ \(n === 1/.test(app.split('function availText')[0])));
 console.log(`PASS ${n} checks`);

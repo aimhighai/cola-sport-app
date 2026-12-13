@@ -361,20 +361,21 @@ function candSide(g, c) {
   return team + (String(c.market).toLowerCase() === 'moneyline' || nul(c.line) ? ' to win' : ' ' + fmtLine(c.line));
 }
 const marketLabel = (c) => { const m = String(c.market || '').toLowerCase(); return m === 'moneyline' ? 'Moneyline' : m === 'total' || c.side === 'over' || c.side === 'under' ? 'Total' : m === 'spread' ? 'Spread' : String(c.market || 'Market'); };
-function gameModelBlock(g) {
+function gameModelBlock(g, opts) {
+  opts = opts || {};
   const lg = String(g.league || '').toLowerCase();
   const b = el('div', 'gblock');
   b.appendChild(gHead('Model'));
   const rt = (side, name, off, def, net) => (isNum(off) && isNum(def) ? name + ' scores ' + fmtNum(off, 1) + ', allows ' + fmtNum(def, 1) + ' per 100 possessions' + (isNum(net) ? ' (net ' + fmtSigned(net, 1) + ')' : '') : null);
   const hr = rt('home', g.home_name || 'Home', g.home_off_rtg, g.home_def_rtg, g.home_net_rtg);
   const ar = rt('away', g.away_name || 'Away', g.away_off_rtg, g.away_def_rtg, g.away_net_rtg);
-  b.appendChild(gRow('Team ratings', hr || ar ? [ar, hr].filter(Boolean).join('. ') + '.' : 'Not available yet', hr || ar ? '' : 'na'));
-  if (lg === 'nba') {
+  if (!opts.skipRatings) b.appendChild(gRow('Team ratings', hr || ar ? [ar, hr].filter(Boolean).join('. ') + '.' : 'Not available yet', hr || ar ? '' : 'na'));
+  if (lg === 'nba' && !opts.skipInjuries) {
     let t;
     if (g.availability_status === 'ok' && isNum(g.availability_adjustment)) {
       const adj = Number(g.availability_adjustment), hn = shortTeam(g.home_name, lg), an = shortTeam(g.away_name, lg);
-      const n = asArr(g.availability_players).length;
-      t = Math.abs(adj) < 0.05 ? 'No change to the forecast.' : fmtNum(Math.abs(adj), 1) + ' pts toward ' + (adj > 0 ? hn : an) + (n ? ' (' + n + ' player' + (n === 1 ? '' : 's') + ' listed).' : '.');
+      const cnt = ColaLogic.injuryCountText({ players: asArr(g.availability_players) }, hn, an);
+      t = Math.abs(adj) < 0.05 ? 'No change to the forecast.' : fmtNum(Math.abs(adj), 1) + ' pts toward ' + (adj > 0 ? hn : an) + (cnt ? ' (' + cnt + ').' : '.');
     } else if (!nul(g.availability_status)) t = 'Injury reports missing or too old, not applied.';
     else t = 'Not available yet';
     b.appendChild(gRow('Injuries adjustment', t, nul(g.availability_status) ? 'na' : ''));
@@ -464,6 +465,39 @@ function gameDecisionBlock(g) {
   }
   return b;
 }
+// One shared "why the bet was taken" builder, used by the Games tab (game row) and the bet detail (bet row mapped to a
+// game-shaped object by betAsGame). Same rows in both views, so they cannot drift apart.
+function whyBetBlocks(g, opts) { return [gameModelBlock(g, opts), gameDecisionBlock(g)]; }
+// Map an app_bets row (plus the matching app_games row when the game is on today's slate) to the game shape.
+function betAsGame(b) {
+  const inp = parseInputs(b.inputs), base = parseInputs(b.base_inputs);
+  const gm = (state.gm || []).find((x) => x.game_id === b.game_id) || {};
+  const pick = (k) => (nul(b[k]) ? gm[k] : b[k]);
+  const rt = (inp && inp.home && inp.away) ? inp : (base && base.home && base.away ? base : null);
+  const net = (t) => (t && isNum(t.off_rtg) && isNum(t.def_rtg) ? Number(t.off_rtg) - Number(t.def_rtg) : null);
+  const g = {
+    league: b.league, game_id: b.game_id, home_name: b.home_name, away_name: b.away_name, game_status: b.game_status, tip_utc: b.tip_utc,
+    is_started: Date.parse(b.tip_utc) <= Date.now(),
+    mu_margin: pick('mu_margin'), mu_total: pick('mu_total'), fair_spread_home: pick('fair_spread_home'), fair_total: pick('fair_total'),
+    p_home_win: pick('p_home_win'),
+    home_off_rtg: rt ? rt.home.off_rtg : gm.home_off_rtg, home_def_rtg: rt ? rt.home.def_rtg : gm.home_def_rtg, home_net_rtg: rt ? net(rt.home) : gm.home_net_rtg,
+    away_off_rtg: rt ? rt.away.off_rtg : gm.away_off_rtg, away_def_rtg: rt ? rt.away.def_rtg : gm.away_def_rtg, away_net_rtg: rt ? net(rt.away) : gm.away_net_rtg,
+    availability_status: inp ? inp.availability_status : gm.availability_status,
+    availability_adjustment: inp ? inp.adjustment : gm.availability_adjustment,
+    availability_players: inp && Array.isArray(inp.players) ? inp.players : gm.availability_players,
+    decided_at: nul(gm.decided_at) ? b.as_of : gm.decided_at,
+  };
+  let cands = asArr(nul(b.candidates) ? gm.candidates : b.candidates);
+  g.candidatesStored = cands.length > 0;
+  if (!cands.some((c) => c.bet_id === b.bet_id)) {
+    // The view carries no decision rows for this bet: show the bet itself from app_bets, nothing is invented.
+    cands = cands.concat([{ market: b.market, side: b.side, book: b.book, line: b.line, price: b.price, p_model: b.p_model, p_market: b.p_market,
+      ev: b.ev, decision: 'bet', bet_id: b.bet_id, result: b.result, stake_units: b.stake_units, decided_at: b.as_of }]);
+  }
+  g.candidates = cands;
+  g.decision_state = 'evaluated';
+  return g;
+}
 function gameTile(g) {
   const c = el('div', 'card gtile');
   const top = el('div', 'top');
@@ -472,7 +506,7 @@ function gameTile(g) {
   c.appendChild(el('div', 'name', (g.away_name || '?') + ' @ ' + (g.home_name || '?')));
   const key = String(g.game_id ?? (g.league + '|' + g.away_name + '|' + g.home_name + '|' + g.tip_utc));
   const body = el('div', 'gbody');
-  body.append(gameModelBlock(g), gameDecisionBlock(g));
+  body.append(...whyBetBlocks(g));
   const apply = () => { const o = !!state.gOpen[key]; body.hidden = !o; c.classList.toggle('open', o); c.setAttribute('aria-expanded', o ? 'true' : 'false'); };
   c.setAttribute('role', 'button'); c.tabIndex = 0;
   c.addEventListener('click', () => { state.gOpen[key] = !state.gOpen[key]; apply(); });
@@ -586,7 +620,7 @@ const isNum = (v) => v !== null && v !== undefined && v !== '' && Number.isFinit
 function ratingsLines(inp, b) {
   if (!inp) return null;
   const team = (t) => t && isNum(t.off_rtg) && isNum(t.def_rtg) && isNum(t.pace)
-    ? 'scores ' + fmtNum(t.off_rtg, 1) + ', allows ' + fmtNum(t.def_rtg, 1) + ' per 100 possessions, pace ' + fmtNum(t.pace, 1) : null;
+    ? 'scores ' + fmtNum(t.off_rtg, 1) + ', allows ' + fmtNum(t.def_rtg, 1) + ' per 100 possessions (net ' + fmtSigned(Number(t.off_rtg) - Number(t.def_rtg), 1) + '), pace ' + fmtNum(t.pace, 1) : null;
   const h = team(inp.home), a = team(inp.away);
   if (h && a) {
     const out = ['Home' + (b.home_name ? ' (' + b.home_name + ')' : '') + ' ' + h, 'Away' + (b.away_name ? ' (' + b.away_name + ')' : '') + ' ' + a];
@@ -612,9 +646,9 @@ function marginTotalLines(b, inp) {
     const hasAv = inp && isNum(inp.baseline_mu) && isNum(inp.adjustment) && inp.availability_status === 'ok';
     if (hasAv) {
       const base = Number(inp.baseline_mu), adj = Number(inp.adjustment);
-      const n = Array.isArray(inp.top_missing) ? inp.top_missing.length : 0;
+      const cnt = ColaLogic.injuryCountText(inp, hn, an);
       out.push('Team ratings: ' + by(base));
-      out.push(Math.abs(adj) < 0.05 ? 'Injuries: no change' : 'Injuries: ' + fmtNum(Math.abs(adj), 1) + ' pts toward ' + (adj > 0 ? hn : an) + (n ? ' (' + n + ' key player' + (n === 1 ? '' : 's') + ' out or limited)' : ''));
+      out.push(Math.abs(adj) < 0.05 ? 'Injuries: no change' : 'Injuries: ' + fmtNum(Math.abs(adj), 1) + ' pts toward ' + (adj > 0 ? hn : an) + (cnt ? ' (' + cnt + ')' : ''));
       out.push('Final: ' + by(base + adj));
     } else {
       out.push('Team ratings: ' + by(m), 'Final: ' + by(m));
@@ -699,10 +733,22 @@ function renderDetail(s) {
   const rat = ratingsLines(inp, b) || ratingsLines(parseInputs(b.base_inputs), b);
   why.append(row('Team ratings', rat), row('Availability (injuries, lineups)', availText(inp, b)), row('Rest and travel', 'Not used by the model'));
   why.appendChild(row('Model number', marginTotalLines(b, inp)));
+  const hnS = shortTeam(b.home_name, b.league), anS = shortTeam(b.away_name, b.league);
+  const injLines = inp && inp.availability_status === 'ok' ? ColaLogic.injuryLines(inp, hnS, anS) : null;
+  if (injLines) why.appendChild(row('Injury impact on the margin', injLines));
   const chances = [(nul(b.p_model) ? 'Our chance -' : 'Our chance ' + pctText(b.p_model)) + ' · DraftKings chance ' + (nul(b.p_market) ? '-' : pctText(b.p_market))];
   why.appendChild(row('Chances', chances));
   if (!nul(b.prop_mu)) why.appendChild(row('Prop mean / sd / p(yes)', fmtNum(b.prop_mu) + ' / ' + fmtNum(b.prop_sd) + ' / ' + fmtNum(b.prop_p_yes, 4)));
   st.appendChild(why);
+
+  // Same builder as the Games tab. Ratings and injury rows are already in the panel above, so they are skipped here.
+  const wg = betAsGame(b);
+  const wp2 = el('section', 'panel pstack');
+  wp2.appendChild(el('h2', '', 'Why the bet was taken'));
+  const parts = whyBetBlocks(wg, { skipRatings: true, skipInjuries: true });
+  parts.forEach((x) => wp2.appendChild(x));
+  if (!wg.candidatesStored) wp2.appendChild(el('div', 'small', 'Other candidates and the bars to clear are not available for this game yet.'));
+  st.appendChild(wp2);
 
   const mv = el('section', 'panel pstack');
   mv.appendChild(el('h2', '', 'Line movement'));
