@@ -18,8 +18,8 @@ var ColaLogic = (function () {
     return new Date(f.latest_odds_at).getTime() < slot;
   }
   const ptDay = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' });
-  // Graded bet whose game is on today's Pacific date.
-  const gradedToday = (b, now) => !nul(b.result) && ptDay(b.tip_utc) === ptDay(nul(now) ? Date.now() : now);
+  // Graded bet whose graded_at falls on today's Pacific calendar day (#99; the tip date no longer matters).
+  const gradedToday = (b, now) => !nul(b.result) && !nul(b.graded_at) && ptDay(b.graded_at) === ptDay(nul(now) ? Date.now() : now);
   // Results totals from app_results rows of one scope: sum of the per-league rows only (the roll-up rows with
   // league 'all' repeat the same bets once per bet_kind and once overall, so adding them would double count).
   function agg(rows) {
