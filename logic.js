@@ -82,5 +82,7 @@ var ColaLogic = (function () {
     if (!parts.length) return null;
     return parts.map((t, i) => (i === 0 ? t + ' out or limited' : t)).join(', ');
   }
-  return { injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, gradedToday, agg, totalOf, GRACE_MIN };
+  // Prefer the view's named players (app_bets.availability_players) over the id-only list inside inputs.
+  const withNamedPlayers = (inp, viewPlayers) => (inp ? Object.assign({}, inp, { players: Array.isArray(viewPlayers) ? viewPlayers : inp.players }) : inp);
+  return { withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, gradedToday, agg, totalOf, GRACE_MIN };
 })();

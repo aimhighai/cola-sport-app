@@ -70,6 +70,12 @@ t('#97 missing name falls back to player id; no players gives null', () => {
   assert.ok(L.injuryLines(x, 'Heat', 'Knicks')[0].startsWith('Player #1 (Heat)'));
   assert.equal(L.injuryLines({ b: 0.78, players: [] }, 'Heat', 'Knicks'), null);
 });
+t('#97 names come from the view column when inputs carry ids only', () => {
+  const idsOnly = JSON.parse(JSON.stringify(inj)); idsOnly.players.forEach((p) => delete p.name);
+  const named = JSON.parse(JSON.stringify(inj.players));
+  assert.equal(L.injuryLines(L.withNamedPlayers(idsOnly, named), 'Heat', 'Knicks')[0], 'Pelle Larsson (Heat) out: Knicks +0.5');
+  assert.ok(L.injuryLines(L.withNamedPlayers(idsOnly, null), 'Heat', 'Knicks')[0].startsWith('Player #1'));
+});
 t('#96 injury count names each team', () => {
   const w = { top_missing: [10, 11, 12], players: [{ player_id: 10, side: 'away' }, { player_id: 11, side: 'away' }, { player_id: 12, side: 'home' }, { player_id: 13, side: 'away' }] };
   assert.equal(L.injuryCountText(w, 'Cavaliers', 'Warriors'), 'Cavaliers: 1 out or limited, Warriors: 2');
@@ -82,6 +88,7 @@ t('no Other books section on Results', () => assert.ok(!/byLeague\('other'\)|Oth
 t('no Avg CLV / bare CLV labels', () => { assert.ok(!/Avg CLV|kv\('CLV'/.test(app)); assert.ok(/Beat the closing line/.test(app)); });
 t('no hardcoded 90-minute stale rule or Stale odds label', () => assert.ok(!/> 90|Stale odds/.test(app)));
 t('note text present', () => assert.ok(app.includes('Positive means we got a better price than the market closed at; a quality check, not profit.')));
+t('#97 app.js reads b.availability_players in detail and betAsGame', () => assert.equal((app.match(/b\.availability_players/g) || []).length >= 4, true));
 t('#98 one shared builder used by Games tab and bet detail', () => {
   assert.ok(/function whyBetBlocks/.test(app));
   assert.equal((app.match(/whyBetBlocks\(/g) || []).length, 3); // definition + games tile + bet detail

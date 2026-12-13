@@ -484,7 +484,7 @@ function betAsGame(b) {
     away_off_rtg: rt ? rt.away.off_rtg : gm.away_off_rtg, away_def_rtg: rt ? rt.away.def_rtg : gm.away_def_rtg, away_net_rtg: rt ? net(rt.away) : gm.away_net_rtg,
     availability_status: inp ? inp.availability_status : gm.availability_status,
     availability_adjustment: inp ? inp.adjustment : gm.availability_adjustment,
-    availability_players: inp && Array.isArray(inp.players) ? inp.players : gm.availability_players,
+    availability_players: asArr(b.availability_players).length ? asArr(b.availability_players) : (inp && Array.isArray(inp.players) ? inp.players : gm.availability_players),
     decided_at: nul(gm.decided_at) ? b.as_of : gm.decided_at,
   };
   let cands = asArr(nul(b.candidates) ? gm.candidates : b.candidates);
@@ -734,7 +734,7 @@ function renderDetail(s) {
   why.append(row('Team ratings', rat), row('Availability (injuries, lineups)', availText(inp, b)), row('Rest and travel', 'Not used by the model'));
   why.appendChild(row('Model number', marginTotalLines(b, inp)));
   const hnS = shortTeam(b.home_name, b.league), anS = shortTeam(b.away_name, b.league);
-  const injLines = inp && inp.availability_status === 'ok' ? ColaLogic.injuryLines(inp, hnS, anS) : null;
+  const injLines = inp && inp.availability_status === 'ok' ? ColaLogic.injuryLines(ColaLogic.withNamedPlayers(inp, asArr(b.availability_players).length ? asArr(b.availability_players) : null), hnS, anS) : null;
   if (injLines) why.appendChild(row('Injury impact on the margin', injLines));
   const chances = [(nul(b.p_model) ? 'Our chance -' : 'Our chance ' + pctText(b.p_model)) + ' · DraftKings chance ' + (nul(b.p_market) ? '-' : pctText(b.p_market))];
   why.appendChild(row('Chances', chances));
