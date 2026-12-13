@@ -18,8 +18,14 @@ var ColaLogic = (function () {
     return new Date(f.latest_odds_at).getTime() < slot;
   }
   const ptDay = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' });
-  // Graded bet whose graded_at falls on today's Pacific calendar day (#99; the tip date no longer matters).
-  const gradedToday = (b, now) => !nul(b.result) && !nul(b.graded_at) && ptDay(b.graded_at) === ptDay(nul(now) ? Date.now() : now);
+  // #99 tab placement by Pacific calendar date of the tip. 'today' = Today tab (graded or not, tag shown in place);
+  // 'past' = Settled tab (graded, or still pending a result, shown as awaiting); 'future' = neither tab.
+  function betDay(b, now) {
+    const d = ptDay(b.tip_utc), t = ptDay(nul(now) ? Date.now() : now);
+    return d === t ? 'today' : d < t ? 'past' : 'future';
+  }
+  // Ungraded bet on an earlier Pacific date: shown in Settled as 'Awaiting result'.
+  const awaiting = (b, now) => nul(b.result) && betDay(b, now) === 'past';
   // Results totals from app_results rows of one scope: sum of the per-league rows only (the roll-up rows with
   // league 'all' repeat the same bets once per bet_kind and once overall, so adding them would double count).
   function agg(rows) {
@@ -85,5 +91,5 @@ var ColaLogic = (function () {
   }
   // Prefer the view's named players (app_bets.availability_players) over the id-only list inside inputs.
   const withNamedPlayers = (inp, viewPlayers) => (inp ? Object.assign({}, inp, { players: Array.isArray(viewPlayers) ? viewPlayers : inp.players }) : inp);
-  return { withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, gradedToday, agg, totalOf, GRACE_MIN };
+  return { withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, awaiting, agg, totalOf, GRACE_MIN };
 })();
