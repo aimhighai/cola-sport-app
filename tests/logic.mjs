@@ -133,4 +133,16 @@ t('byVersion: null name grouped as not recorded; order is alphabetical, not by r
 t('app: Model line and too-few label present', () => {
   assert.ok(/kv\('Model', b\.pricing_version_name\)/.test(app) && /Too few bets to judge/.test(app));
 });
+const mvs = [
+  { league: 'nba', name: 'A', live_from: '2026-11-01T00:00:00Z' },
+  { league: 'nba', name: 'B', live_from: '2026-12-01T00:00:00Z' },
+  { league: 'nba', name: 'Null', live_from: null },
+  { league: 'ncaab', name: 'C', live_from: '2026-11-15T00:00:00Z' },
+];
+t('modelNameAt: latest live_from <= as_of', () => assert.equal(L.modelNameAt(mvs, 'nba', '2026-12-05T00:00:00Z'), 'B'));
+t('modelNameAt: earlier forecast gets earlier model', () => assert.equal(L.modelNameAt(mvs, 'nba', '2026-11-10T00:00:00Z'), 'A'));
+t('modelNameAt: skips null live_from', () => assert.equal(L.modelNameAt([mvs[2]], 'nba', '2026-12-05T00:00:00Z'), null));
+t('modelNameAt: league mismatch', () => assert.equal(L.modelNameAt(mvs, 'nfl', '2026-12-05T00:00:00Z'), null));
+t('modelNameAt: null as_of', () => assert.equal(L.modelNameAt(mvs, 'nba', null), null));
+t('modelNameAt: as_of before any live_from', () => assert.equal(L.modelNameAt(mvs, 'nba', '2026-10-01T00:00:00Z'), null));
 console.log(`PASS ${n} checks`);
