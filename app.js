@@ -377,7 +377,7 @@ function gameModelBlock(g, opts) {
     const st = g.availability_status;
     if (st === 'ok') {
       const ls = ColaLogic.nflStarterLines({ availability_status: st, adjustment: g.availability_adjustment, players: asArr(g.availability_players) }, shortTeam(g.home_name, lg), shortTeam(g.away_name, lg));
-      b.appendChild(gRow('Injuries adjustment', ls, ''));
+      b.appendChild(gRow('Injuries adjustment', ls.join(' '), ''));
     } else if (['fetch_stale', 'no_report', 'error'].includes(st)) b.appendChild(gRow('Injuries adjustment', 'Injury file not yet loaded', 'neg'));
     else b.appendChild(gRow('Injuries adjustment', 'Not available yet', 'na'));
   }
