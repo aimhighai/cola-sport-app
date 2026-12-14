@@ -104,5 +104,19 @@ var ColaLogic = (function () {
   }
   // Prefer the view's named players (app_bets.availability_players) over the id-only list inside inputs.
   const withNamedPlayers = (inp, viewPlayers) => (inp ? Object.assign({}, inp, { players: Array.isArray(viewPlayers) ? viewPlayers : inp.players }) : inp);
-  return { withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, awaiting, agg, totalOf, byVersion, MIN_GRADED, GRACE_MIN };
+  // Model name shown for a game: the model_versions row of the same league with the latest live_from <= forecast time. Null live_from = not live.
+  function modelNameAt(versions, league, asOf) {
+    const t = asOf == null ? NaN : Date.parse(asOf);
+    if (isNaN(t) || !Array.isArray(versions)) return null;
+    const lg = String(league || '').toLowerCase();
+    let best = null, bt = -Infinity;
+    for (const v of versions) {
+      if (!v || v.live_from == null || String(v.league || '').toLowerCase() !== lg) continue;
+      const lf = Date.parse(v.live_from);
+      if (isNaN(lf) || lf > t || lf <= bt) continue;
+      best = v; bt = lf;
+    }
+    return best && best.name ? best.name : null;
+  }
+  return { modelNameAt, withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, awaiting, agg, totalOf, byVersion, MIN_GRADED, GRACE_MIN };
 })();
