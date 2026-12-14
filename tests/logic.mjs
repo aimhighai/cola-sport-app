@@ -133,4 +133,11 @@ t('byVersion: null name grouped as not recorded; order is alphabetical, not by r
 t('app: Model line and too-few label present', () => {
   assert.ok(/kv\('Model', b\.pricing_version_name\)/.test(app) && /Too few bets to judge/.test(app));
 });
+t('nfl starter lines: names, pct, net', () => {
+  const inp = { availability_status: 'ok', adjustment: -1.56, players: [{ side: 'home', status: 'Questionable', p_miss: 0.39, points: 1.56, name: 'Joe Doe' }, { side: 'away', status: 'Active', p_miss: 0, points: 0 }] };
+  assert.equal(JSON.stringify(L.nflStarterLines(inp, 'Bills', 'Jets')), JSON.stringify(['Joe Doe (Bills): questionable, 39% chance to miss, -1.6 pts', '1.6 pts toward Jets']));
+  assert.equal(L.nflStarterLines({ availability_status: 'ok', adjustment: 0, players: [{ side: 'home', points: 0 }] }, 'A', 'B')[0], 'Starting QBs expected to play. No change to the forecast.');
+  assert.ok(L.nflStarterLines({ availability_status: 'ok', adjustment: 1, players: [{ side: 'away', status: 'Out', p_miss: 1, points: 1 }] }, 'A', 'B')[0].startsWith('Away QB (B)'));
+  assert.equal(L.nflStarterLines({ availability_status: 'error' }, 'A', 'B'), null);
+});
 console.log(`PASS ${n} checks`);

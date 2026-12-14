@@ -373,6 +373,14 @@ function gameModelBlock(g, opts) {
     else t = 'Not available yet';
     b.appendChild(gRow('Injuries adjustment', t, cls !== null ? cls : nul(g.availability_status) ? 'na' : ''));
   }
+  if (lg === 'nfl' && !opts.skipInjuries) {
+    const st = g.availability_status;
+    if (st === 'ok') {
+      const ls = ColaLogic.nflStarterLines({ availability_status: st, adjustment: g.availability_adjustment, players: asArr(g.availability_players) }, shortTeam(g.home_name, lg), shortTeam(g.away_name, lg));
+      b.appendChild(gRow('Injuries adjustment', ls.join(' '), ''));
+    } else if (['fetch_stale', 'no_report', 'error'].includes(st)) b.appendChild(gRow('Injuries adjustment', 'Injury file not yet loaded', 'neg'));
+    else b.appendChild(gRow('Injuries adjustment', 'Not available yet', 'na'));
+  }
   if (lg === 'ncaab' && !opts.skipInjuries) b.appendChild(gRow('Injuries adjustment', 'Injury data not available for college basketball', 'na'));
   if (nul(g.mu_margin) && nul(g.fair_spread_home)) b.appendChild(gRow('Predicted result', 'No forecast yet', 'na'));
   else {
@@ -678,6 +686,11 @@ function availText(inp, b) {
     const lg = String(b.league || '').toLowerCase();
     if (lg === 'ncaab') return 'Not used for college basketball';
     return inp ? 'Not used by the model for ' + (lg ? lg.toUpperCase() : 'this league') : null;
+  }
+  if (String(b.league || '').toLowerCase() === 'nfl') {
+    const st0 = String(inp.availability_status);
+    if (st0 === 'ok') return ColaLogic.nflStarterLines(ColaLogic.withNamedPlayers(inp, asArr(b.availability_players).length ? asArr(b.availability_players) : null), shortTeam(b.home_name, 'nfl'), shortTeam(b.away_name, 'nfl'));
+    if (['fetch_stale', 'no_report', 'error'].includes(st0)) return 'Injury file not yet loaded';
   }
   const words = { ok: 'Injury and lineup reports applied', fetch_stale: 'Reports too old, not applied', no_coefficient: 'No adjustment available, not applied', error: 'Report check failed, not applied', missing: 'No report, not applied' };
   const st = String(inp.availability_status);
