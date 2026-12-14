@@ -38,6 +38,19 @@ var ColaLogic = (function () {
     a.clv = a.clvN ? a.clvW / a.clvN : null;
     return a;
   }
+  // Results by model version (PO Dec 13, board rule): graded DraftKings bets grouped by pricing_version_name.
+  // Listed alphabetically, never ranked. A version under MIN_GRADED graded bets is flagged tooFew (greyed, "too few bets to judge").
+  const MIN_GRADED = 100;
+  function byVersion(bets) {
+    const m = {};
+    for (const b of bets) {
+      if (nul(b.result) || !b.is_draftkings) continue;
+      const k = nul(b.pricing_version_name) || b.pricing_version_name === '' ? 'Version not recorded' : String(b.pricing_version_name);
+      const a = m[k] || (m[k] = { name: k, n: 0, units: 0, usdUnits: 0 });
+      a.n += 1; a.units += Number(b.staked_units || 0);
+    }
+    return Object.values(m).map((a) => Object.assign(a, { tooFew: a.n < MIN_GRADED })).sort((x, y) => x.name.localeCompare(y.name));
+  }
   const totalOf = (results, scope) => agg(results.filter((r) => r.scope === scope && r.league !== 'all'));
   // ---- Injury figures (#96 wording, #97 per player). Built only from the stored prediction inputs, so they follow
   // whatever values the model stored. One player's effect on the HOME margin = b x weight x usual_min x value,
@@ -91,5 +104,5 @@ var ColaLogic = (function () {
   }
   // Prefer the view's named players (app_bets.availability_players) over the id-only list inside inputs.
   const withNamedPlayers = (inp, viewPlayers) => (inp ? Object.assign({}, inp, { players: Array.isArray(viewPlayers) ? viewPlayers : inp.players }) : inp);
-  return { withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, awaiting, agg, totalOf, GRACE_MIN };
+  return { withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, awaiting, agg, totalOf, byVersion, MIN_GRADED, GRACE_MIN };
 })();

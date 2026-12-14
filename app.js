@@ -590,6 +590,18 @@ function renderResults(s) {
     const d = el('div', 'lrow dim'); const o = el('div', 'r1'); o.append(el('span', '', name.toUpperCase()), el('span', '', txt), el('span'), el('span')); d.appendChild(o); lg.appendChild(d);
   }
   st.appendChild(lg);
+  const vs = el('section', 'panel');
+  vs.appendChild(el('h2', '', 'By model version'));
+  const vers = ColaLogic.byVersion(state.bets);
+  if (!vers.length) vs.appendChild(el('p', 'empty', 'No graded bets yet.'));
+  for (const v of vers) {
+    const d = el('div', 'lrow' + (v.tooFew ? ' dim' : '')); const o = el('div', 'r1');
+    o.append(el('span', '', v.name), el('span', v.tooFew ? '' : sign(v.units), usdSigned(v.units * UNIT_USD) + ' (' + (v.units > 0 ? '+' : '') + v.units.toFixed(1) + ' units)'), el('span', '', v.n + ' bets'));
+    d.appendChild(o);
+    if (v.tooFew) d.appendChild(el('div', 'r2', 'Too few bets to judge (' + v.n + ' of ' + ColaLogic.MIN_GRADED + ')'));
+    vs.appendChild(d);
+  }
+  st.appendChild(vs);
   const cal = el('section', 'panel'); cal.appendChild(el('h2', '', 'Calibration')); cal.appendChild(el('div', 'na', 'Calibration buckets: ' + NA));
   st.appendChild(cal);
   s.appendChild(st);
@@ -703,6 +715,7 @@ function renderDetail(s) {
   for (const c of [wp, pr, ep, sk]) c.classList.add('topcell');
   g.append(wp, pr, ep, sk);
   main.append(r0, bp); if (bk) main.appendChild(bk); main.appendChild(g);
+  if (!nul(b.pricing_version_name) && b.pricing_version_name !== '') main.appendChild(kv('Model', b.pricing_version_name));
   st.appendChild(main);
 
   const why = el('section', 'panel pstack');

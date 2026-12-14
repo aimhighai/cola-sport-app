@@ -114,4 +114,23 @@ t('#98 one shared builder used by Games tab and bet detail', () => {
   assert.ok(!/gameModelBlock\(g\), gameDecisionBlock\(g\)/.test(app.replace(/function whyBetBlocks[^\n]*/, '')));
 });
 t('#96 old "key players out or limited" count without team is gone', () => assert.ok(!/' key player' \+ \(n === 1/.test(app.split('function availText')[0])));
+// Model version section
+const vb = (name, result, u, dk = true) => ({ pricing_version_name: name, result, staked_units: u, is_draftkings: dk });
+const many = (name, k, u) => Array.from({ length: k }, () => vb(name, 'win', u));
+t('byVersion groups by name, counts graded bets, sums units', () => {
+  const r = L.byVersion([vb('A', 'win', 1), vb('A', 'loss', -1), vb('A', 'push', 0), vb('B', 'win', 2), vb('B', null, 0), vb('B', 'win', 1, false)]);
+  assert.equal(JSON.stringify(r.map((x) => [x.name, x.n, x.units])), JSON.stringify([['A', 3, 0], ['B', 1, 2]]));
+});
+t('byVersion: under 100 graded bets is tooFew, 100 is not', () => {
+  const r = L.byVersion([...many('Few', 99, 1), ...many('Enough', 100, 1)]);
+  assert.equal(r.find((x) => x.name === 'Few').tooFew, true);
+  assert.equal(r.find((x) => x.name === 'Enough').tooFew, false);
+});
+t('byVersion: null name grouped as not recorded; order is alphabetical, not by result', () => {
+  const r = L.byVersion([vb(null, 'win', 5), vb('Z', 'win', 9), vb('M', 'loss', -9)]);
+  assert.equal(r.map((x) => x.name).join('|'), 'M|Version not recorded|Z');
+});
+t('app: Model line and too-few label present', () => {
+  assert.ok(/kv\('Model', b\.pricing_version_name\)/.test(app) && /Too few bets to judge/.test(app));
+});
 console.log(`PASS ${n} checks`);
