@@ -358,10 +358,13 @@ function gameModelBlock(g, opts) {
     if (nm) mv.textContent = nm; else mv.appendChild(naSpan());
     mh.append(gHead('Model'), mv); b.appendChild(mh);
   }
-  const rt = (side, name, off, def, net) => (isNum(off) && isNum(def) ? name + ' scores ' + fmtNum(off, 1) + ', allows ' + fmtNum(def, 1) + ' per 100 possessions' + (isNum(net) ? ' (net ' + fmtSigned(net, 1) + ')' : '') : null);
+  // Unit of the stored rating: points per 100 possessions for basketball, points per game for NFL (config.py LeagueModel rating_unit 'points_per_game'; ratings.py POINTS_UNIT).
+  const rUnit = lg === 'nfl' ? 'points per game' : 'per 100 possessions';
+  const rt = (side, name, off, def, net) => (isNum(off) && isNum(def) ? name + ' scores ' + fmtNum(off, 1) + ', allows ' + fmtNum(def, 1) + ' ' + rUnit + (isNum(net) ? ' (net ' + fmtSigned(net, 1) + ')' : '') : null);
   const hr = rt('home', g.home_name || 'Home', g.home_off_rtg, g.home_def_rtg, g.home_net_rtg);
   const ar = rt('away', g.away_name || 'Away', g.away_off_rtg, g.away_def_rtg, g.away_net_rtg);
-  if (!opts.skipRatings) b.appendChild(gRow('Team ratings', hr || ar ? [ar, hr].filter(Boolean).join('. ') + '.' : 'Not available yet', hr || ar ? '' : 'na'));
+  // One team per line (PO issue 137).
+  if (!opts.skipRatings) b.appendChild(gRow('Team ratings', hr || ar ? [ar, hr].filter(Boolean).map((x) => x + '.').join('\n') : 'Not available yet', hr || ar ? 'lines' : 'na'));
   if (lg === 'nba' && !opts.skipInjuries) {
     let t, cls = null;
     if (g.availability_status === 'ok' && isNum(g.availability_adjustment)) {
@@ -726,7 +729,11 @@ function renderDetail(s) {
   st.style.paddingTop = '12px';
   const main = el('section', 'panel acc pstack');
   const r0 = el('div'); r0.style.cssText = 'display:flex;justify-content:space-between;align-items:center';
-  r0.append(el('span', 'badge', /paper/i.test(b.mode || 'paper') ? 'PAPER BET' : String(b.mode).toUpperCase()), el('span', 'small', 'Decided ' + fmtTime(b.as_of)));
+  const tags = el('span'); tags.style.cssText = 'display:inline-flex;gap:6px;align-items:center';
+  tags.appendChild(el('span', 'badge', /paper/i.test(b.mode || 'paper') ? 'PAPER BET' : String(b.mode).toUpperCase()));
+  // WIN / LOSS / PUSH tag right of PAPER BET once graded (PO issue 126); same badge styles as the list tile.
+  if (b.result) tags.appendChild(el('span', 'badge ' + (b.result === 'win' ? 'win' : b.result === 'loss' ? 'loss' : 'out'), b.result.toUpperCase()));
+  r0.append(tags, el('span', 'small', 'Decided ' + fmtTime(b.as_of)));
   const bp = el('div', 'bigpick'); bp.append(pickText(b) + ' ', el('span', '', fmtPrice(b.price)));
   const bk = b.is_draftkings ? null : el('div', 'sub', b.book + ' - not your price');
   const wp = kv('', nul(b.p_model) ? null : 'Win probability ' + pctText(b.p_model)); wp.firstChild.remove();
