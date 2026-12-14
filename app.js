@@ -362,7 +362,7 @@ function gameModelBlock(g, opts) {
       const adj = Number(g.availability_adjustment), hn = shortTeam(g.home_name, lg), an = shortTeam(g.away_name, lg);
       const cnt = ColaLogic.injuryCountText({ players: asArr(g.availability_players) }, hn, an);
       t = Math.abs(adj) < 0.05 ? 'No change to the forecast.' : fmtNum(Math.abs(adj), 1) + ' pts toward ' + (adj > 0 ? hn : an) + (cnt ? ' (' + cnt + ').' : '.');
-    } else if (['fetch_stale', 'no_report', 'not_submitted'].includes(g.availability_status)) { t = 'Injury file not loaded'; cls = 'neg'; }
+    } else if (['fetch_stale', 'no_report', 'not_submitted'].includes(g.availability_status)) { t = 'Injury file not yet loaded'; cls = 'neg'; }
     else if (!nul(g.availability_status)) t = 'Injury reports missing or too old, not applied.';
     else t = 'Not available yet';
     b.appendChild(gRow('Injuries adjustment', t, cls !== null ? cls : nul(g.availability_status) ? 'na' : ''));
