@@ -122,7 +122,7 @@ function kv(k, v, cls) {
 }
 function col(gap) { const d = el('div'); d.style.cssText = 'display:flex;flex-direction:column;gap:' + (gap || '2px'); return d; }
 
-let state = { tab: 'today', league: 'all', bets: [], lineNow: {}, injuries: {}, results: [], fresh: [], detail: null, games: null, gm: null, modelVersions: [], gq: '', reminders: [], remindersErr: false, remOpen: {}, gOpen: {} };
+let state = { tab: 'today', league: 'all', bets: [], lineNow: {}, injuries: {}, results: [], fresh: [], detail: null, games: null, gm: null, gq: '', reminders: [], remindersErr: false, remOpen: {}, gOpen: {} };
 let timer = null;
 // Portrait only: manifest "orientation" covers the installed app; the runtime lock covers the rest (Android Chrome
 // accepts it in standalone/fullscreen; a rejection in a plain tab is ignored).
@@ -165,12 +165,6 @@ async function load() {
     if (gm.error) throw new Error(gm.error.message);
     state.gm = gm.data;
   } catch (e) { state.gm = null; }
-  // Model names for the Games tab: own try, a failure leaves the name as n/a and nothing else breaks.
-  try {
-    const mv = await sb.from('model_versions').select('id,league,name,live_from');
-    if (mv.error) throw new Error(mv.error.message);
-    state.modelVersions = mv.data;
-  } catch (e) { state.modelVersions = []; }
 }
 
 // PO decision reminders: loaded on their own, outside the Promise.all above, so a failure here never takes the app
@@ -359,7 +353,7 @@ function gameModelBlock(g, opts) {
   const b = el('div', 'gblock');
   b.appendChild(gHead('Model'));
   if (!opts.skipName) {
-    const mn = el('div', 'drow'), mv = el('div', 'dv'), nm = ColaLogic.modelNameAt(state.modelVersions, g.league, g.forecast_as_of);
+    const mn = el('div', 'drow'), mv = el('div', 'dv'), nm = g.forecast_model_name;
     if (nm) mv.textContent = nm; else mv.appendChild(naSpan());
     mn.appendChild(mv); b.appendChild(mn);
   }
