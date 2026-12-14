@@ -503,6 +503,38 @@ function betAsGame(b) {
   g.decision_state = 'evaluated';
   return g;
 }
+// NFL game info (story 3.9.12): venue, weather, injuries. Games tab only. Other leagues get no extra block.
+function nflInfoBlocks(g) {
+  if (String(g.league || '').toLowerCase() !== 'nfl') return [];
+  const hn = shortTeam(g.home_name, 'nfl'), an = shortTeam(g.away_name, 'nfl');
+  const vb = el('div', 'gblock');
+  vb.appendChild(gHead('Venue'));
+  const v = ColaLogic.nflVenueInfo(g);
+  if (v) {
+    vb.appendChild(gRow('Stadium', v.name));
+    if (v.location) vb.appendChild(gRow('Location', v.location));
+    if (v.type) vb.appendChild(gRow('Venue type', v.type));
+  } else vb.appendChild(gRow('Stadium', 'Not available yet', 'na'));
+  const wb = el('div', 'gblock');
+  wb.appendChild(gHead('Weather'));
+  const w = ColaLogic.nflWeatherLines(g, Date.now());
+  if (w) wb.appendChild(gRow('Kickoff forecast', w.join('\n'), 'lines'));
+  else wb.appendChild(gRow('Kickoff forecast', 'Not available yet', 'na'));
+  const at = el('div', 'small');
+  at.append('Weather data by ');
+  const a = el('a', '', 'Open-Meteo.com');
+  a.href = 'https://open-meteo.com/'; a.target = '_blank'; a.rel = 'noopener noreferrer';
+  a.addEventListener('click', (e) => e.stopPropagation());
+  at.appendChild(a);
+  wb.appendChild(at);
+  const ib = el('div', 'gblock');
+  ib.appendChild(gHead('Injuries'));
+  const il = ColaLogic.nflInjuryLines(g, hn, an);
+  if (il) ib.appendChild(gRow('Listed players', il.join('\n'), 'lines'));
+  else if (['fetch_stale', 'no_report', 'error'].includes(g.availability_status)) ib.appendChild(gRow('Listed players', 'Injury file not yet loaded', 'neg'));
+  else ib.appendChild(gRow('Listed players', 'Not available yet', 'na'));
+  return [vb, wb, ib];
+}
 function gameTile(g) {
   const c = el('div', 'card gtile');
   const top = el('div', 'top');
@@ -511,7 +543,7 @@ function gameTile(g) {
   c.appendChild(el('div', 'name', (g.away_name || '?') + ' @ ' + (g.home_name || '?')));
   const key = String(g.game_id ?? (g.league + '|' + g.away_name + '|' + g.home_name + '|' + g.tip_utc));
   const body = el('div', 'gbody');
-  body.append(...whyBetBlocks(g));
+  body.append(...whyBetBlocks(g), ...nflInfoBlocks(g));
   const apply = () => { const o = !!state.gOpen[key]; body.hidden = !o; c.classList.toggle('open', o); c.setAttribute('aria-expanded', o ? 'true' : 'false'); };
   c.setAttribute('role', 'button'); c.tabIndex = 0;
   c.addEventListener('click', () => { state.gOpen[key] = !state.gOpen[key]; apply(); });

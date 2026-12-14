@@ -140,4 +140,52 @@ t('nfl starter lines: names, pct, net', () => {
   assert.ok(L.nflStarterLines({ availability_status: 'ok', adjustment: 1, players: [{ side: 'away', status: 'Out', p_miss: 1, points: 1 }] }, 'A', 'B')[0].startsWith('Away QB (B)'));
   assert.equal(L.nflStarterLines({ availability_status: 'error' }, 'A', 'B'), null);
 });
+// ---- Story 3.9.12: NFL game info ----
+const deq = (a, b) => assert.equal(JSON.stringify(a), JSON.stringify(b));
+const NOW = T('2026-12-14T20:00:00Z');
+const wx = (o) => ({ venue_name: 'Lambeau Field', venue_roof_type: 'open', weather_kind: 'forecast', weather_temp_f: '28.4', weather_wind_mph: 12.2, weather_gust_mph: 22.0, weather_precip_mm: 0, weather_snow_cm: 0, weather_precip_prob_pct: 35, weather_as_of: '2026-12-14T18:00:00Z', ...o });
+t('venue: city, state, type', () => {
+  deq({ ...L.nflVenueInfo({ venue_name: 'Lambeau Field', venue_city: 'Green Bay', venue_state: 'WI', venue_country: 'US', venue_roof_type: 'open' }) }, { name: 'Lambeau Field', location: 'Green Bay, WI', type: 'Open air' });
+  assert.equal(L.nflVenueInfo({ venue_name: 'Ford Field', venue_city: 'Detroit', venue_state: 'MI', venue_country: 'US', venue_roof_type: 'fixed' }).type, 'Dome');
+  assert.equal(L.nflVenueInfo({ venue_name: 'AT&T Stadium', venue_city: 'Arlington', venue_state: 'TX', venue_country: 'US', venue_roof_type: 'retractable' }).type, 'Retractable roof');
+});
+t('venue: non-US shows city and country; no venue -> null', () => {
+  assert.equal(L.nflVenueInfo({ venue_name: 'Wembley Stadium', venue_city: 'London', venue_state: null, venue_country: 'GB', venue_roof_type: 'open' }).location, 'London, United Kingdom');
+  assert.equal(L.nflVenueInfo({ venue_name: null }), null);
+  assert.equal(L.nflVenueInfo({ venue_name: 'X', venue_city: 'Y', venue_state: null, venue_country: 'US', venue_roof_type: null }).type, null);
+});
+t('weather: open air forecast lines', () => {
+  deq(L.nflWeatherLines(wx(), NOW), ['Temperature 28°F', 'Wind 12 mph, gusts up to 22 mph', 'No rain or snow expected', 'Chance of rain 35%']);
+});
+t('weather: rain and snow amounts in inches, snow water not counted as rain', () => {
+  const l = L.nflWeatherLines(wx({ weather_precip_mm: 5.1, weather_snow_cm: 0 }), NOW);
+  assert.ok(l.includes('Expected rain 0.20 in'));
+  const s = L.nflWeatherLines(wx({ weather_precip_mm: 2.5, weather_snow_cm: 2.5 }), NOW);
+  assert.ok(s.includes('Expected snow 1.0 in') && !s.some((x) => /^Expected.*rain/.test(x)));
+});
+t('weather: fixed roof / indoor row = Indoor only', () => {
+  deq(L.nflWeatherLines(wx({ venue_roof_type: 'fixed', weather_kind: 'indoor', weather_temp_f: null, weather_wind_mph: null, weather_precip_prob_pct: null }), NOW), ['Indoor']);
+});
+t('weather: retractable roof says roof may be open or closed', () => {
+  const l = L.nflWeatherLines(wx({ venue_roof_type: 'retractable' }), NOW);
+  assert.equal(l[l.length - 1], 'Roof may be open or closed');
+  assert.ok(l[0].startsWith('Temperature'));
+});
+t('weather: older than 12 h flagged, 11 h not, none -> null', () => {
+  assert.equal(L.nflWeatherLines(wx({ weather_as_of: '2026-12-14T07:00:00Z' }), NOW).pop(), 'Weather older than 12 h');
+  assert.ok(!L.nflWeatherLines(wx({ weather_as_of: '2026-12-14T09:30:00Z' }), NOW).includes('Weather older than 12 h'));
+  assert.equal(L.nflWeatherLines({ venue_name: 'X', weather_kind: null }, NOW), null);
+});
+t('injuries: one line per team, Out first, detail in brackets, empty team says none', () => {
+  const g = { game_injuries: [{ side: 'home', player: 'B Back', status: 'Questionable', detail: 'Knee' }, { side: 'home', player: 'A Back', status: 'Out', detail: null }, { side: 'away', player: 'C Wide', status: 'Doubtful', detail: '' }] };
+  deq(L.nflInjuryLines(g, 'Packers', 'Bears'), ['Bears: C Wide - Doubtful', 'Packers: A Back - Out; B Back - Questionable (Knee)']);
+  deq(L.nflInjuryLines({ game_injuries: [] }, 'A', 'B'), ['B: none listed', 'A: none listed']);
+  assert.equal(L.nflInjuryLines({}, 'A', 'B'), null);
+});
+t('app: NFL info blocks on the Games tab only, attribution present', () => {
+  assert.match(app, /body\.append\(\.\.\.whyBetBlocks\(g\), \.\.\.nflInfoBlocks\(g\)\)/);
+  assert.match(app, /Weather data by /);
+  assert.match(app, /open-meteo\.com/);
+  assert.ok(!/nflInfoBlocks/.test(app.split('function betAsGame')[1].split('function gameTile')[0].replace(/function nflInfoBlocks[\s\S]*$/, '')));
+});
 console.log(`PASS ${n} checks`);
