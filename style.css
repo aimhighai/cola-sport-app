@@ -57,6 +57,7 @@ button{font:inherit;color:var(--fg);cursor:pointer}
 .drow{display:flex;flex-direction:column;gap:2px;font-size:13px;text-align:left}
 .drow .dk{color:var(--mut);font-size:12px;font-weight:700}
 .drow .dv{font-weight:400;color:var(--fg);font-size:13px;line-height:1.35;overflow-wrap:anywhere}
+.mhead{display:flex;flex-direction:column;gap:2px}.mhead h2{margin:0}.mhead .dv{font-weight:400;color:var(--fg);font-size:13px;line-height:1.35;overflow-wrap:anywhere}
 .line.tot{border-top:1px solid var(--line);padding-top:8px;font-weight:600}
 .line.tot span:first-child{color:var(--fg)}
 .pstack{display:flex;flex-direction:column;gap:10px}
