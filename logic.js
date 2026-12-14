@@ -104,5 +104,22 @@ var ColaLogic = (function () {
   }
   // Prefer the view's named players (app_bets.availability_players) over the id-only list inside inputs.
   const withNamedPlayers = (inp, viewPlayers) => (inp ? Object.assign({}, inp, { players: Array.isArray(viewPlayers) ? viewPlayers : inp.players }) : inp);
-  return { withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, awaiting, agg, totalOf, byVersion, MIN_GRADED, GRACE_MIN };
+  // NFL starter-out deduction: one line per starting QB with points > 0, then the net line. Names may be absent (app_games): fall back to Home QB / Away QB.
+  function nflStarterLines(inp, hn, an) {
+    if (!inp || inp.availability_status !== 'ok') return null;
+    const ps = Array.isArray(inp.players) ? inp.players : [];
+    const out = [];
+    for (const p of ps) {
+      if (!num(p.points) || Number(p.points) <= 0) continue;
+      const home = p.side === 'home';
+      const nm = p.name || (home ? 'Home QB' : 'Away QB');
+      const pm = num(p.p_miss) ? Math.round(Number(p.p_miss) * 100) + '% chance to miss' : 'chance to miss unknown';
+      out.push(nm + ' (' + (home ? hn : an) + '): ' + (statusWord(p.status) || 'listed') + ', ' + pm + ', -' + r1(p.points).toFixed(1) + ' pts');
+    }
+    if (!out.length) return ['Starting QBs expected to play. No change to the forecast.'];
+    const adj = num(inp.adjustment) ? Number(inp.adjustment) : null;
+    if (adj !== null && Math.abs(adj) >= 0.05) out.push(r1(Math.abs(adj)).toFixed(1) + ' pts toward ' + (adj > 0 ? hn : an));
+    return out;
+  }
+  return { nflStarterLines, withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, awaiting, agg, totalOf, byVersion, MIN_GRADED, GRACE_MIN };
 })();
