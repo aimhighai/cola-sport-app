@@ -121,5 +121,51 @@ var ColaLogic = (function () {
     if (adj !== null && Math.abs(adj) >= 0.05) out.push(r1(Math.abs(adj)).toFixed(1) + ' pts toward ' + (adj > 0 ? hn : an));
     return out;
   }
-  return { nflStarterLines, withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, awaiting, agg, totalOf, byVersion, MIN_GRADED, GRACE_MIN };
+  // ---- NFL game info (story 3.9.12): venue, weather, injuries from app_games columns. Text only; no model math. ----
+  const COUNTRY = { US: 'United States', GB: 'United Kingdom', DE: 'Germany', ES: 'Spain', FR: 'France', MX: 'Mexico', BR: 'Brazil', AU: 'Australia' };
+  const ROOF = { fixed: 'Dome', retractable: 'Retractable roof', open: 'Open air' };
+  const WEATHER_STALE_MIN = 12 * 60;
+  function nflVenueInfo(g) {
+    if (!g || nul(g.venue_name)) return null;
+    const cc = String(g.venue_country || '').toUpperCase();
+    const place = [g.venue_city, !nul(g.venue_state) ? g.venue_state : (cc && cc !== 'US' ? (COUNTRY[cc] || cc) : null)].filter((x) => !nul(x) && x !== '').join(', ');
+    return { name: g.venue_name, location: place || null, type: ROOF[g.venue_roof_type] || null };
+  }
+  // Weather rows for the panel. Returns null when the view has no weather row yet. fixed roof / kind indoor: Indoor.
+  function nflWeatherLines(g, nowMs) {
+    if (!g || nul(g.weather_kind)) return null;
+    const roof = g.venue_roof_type;
+    const out = [];
+    if (g.weather_kind === 'indoor' || roof === 'fixed') out.push('Indoor');
+    else {
+      if (num(g.weather_temp_f)) out.push('Temperature ' + Math.round(Number(g.weather_temp_f)) + '°F');
+      if (num(g.weather_wind_mph)) out.push('Wind ' + Math.round(Number(g.weather_wind_mph)) + ' mph' + (num(g.weather_gust_mph) ? ', gusts up to ' + Math.round(Number(g.weather_gust_mph)) + ' mph' : ''));
+      const rain = num(g.weather_precip_mm) ? Number(g.weather_precip_mm) : null, snow = num(g.weather_snow_cm) ? Number(g.weather_snow_cm) : null;
+      const snowIn = snow === null ? null : snow / 2.54;
+      // The precipitation sum includes the melted snow (about 1 mm of water per cm of snow): show rain as the remainder.
+      const rainOnly = rain === null ? null : Math.max(0, rain - (snow === null ? 0 : snow));
+      const parts = [];
+      if (rainOnly !== null && rainOnly >= 0.1) parts.push('rain ' + (rainOnly / 25.4).toFixed(2) + ' in');
+      if (snowIn !== null && snowIn >= 0.1) parts.push('snow ' + snowIn.toFixed(1) + ' in');
+      if (rain !== null || snow !== null) out.push(parts.length ? 'Expected ' + parts.join(', ') : 'No rain or snow expected');
+      if (num(g.weather_precip_prob_pct)) out.push('Chance of rain ' + Math.round(Number(g.weather_precip_prob_pct)) + '%');
+      if (out.length === 0) out.push('Forecast not available yet');
+      if (roof === 'retractable') out.push('Roof may be open or closed');
+    }
+    const age = Date.parse(g.weather_as_of);
+    if (Number.isFinite(age) && Number.isFinite(nowMs) && nowMs - age > WEATHER_STALE_MIN * 60000) out.push('Weather older than 12 h');
+    return out;
+  }
+  const INJ_ORDER = (s) => { const x = String(s || '').toLowerCase(); return /injured reserve|\bir\b|\bout\b|suspen/.test(x) ? 0 : /doubtful/.test(x) ? 1 : /questionable/.test(x) ? 2 : 3; };
+  // One line per team: "Team: Player - Status (detail); ...". Out first. null = no injury column in the view (not migrated).
+  function nflInjuryLines(g, hn, an) {
+    if (!g || !Array.isArray(g.game_injuries)) return null;
+    const out = [];
+    for (const [side, name] of [['away', an], ['home', hn]]) {
+      const ps = g.game_injuries.filter((p) => p.side === side).sort((a, b) => INJ_ORDER(a.status) - INJ_ORDER(b.status) || String(a.player).localeCompare(String(b.player)));
+      out.push(name + ': ' + (ps.length ? ps.map((p) => p.player + ' - ' + p.status + (nul(p.detail) || p.detail === '' ? '' : ' (' + p.detail + ')')).join('; ') : 'none listed'));
+    }
+    return out;
+  }
+  return { nflVenueInfo, nflWeatherLines, nflInjuryLines, nflStarterLines, withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, awaiting, agg, totalOf, byVersion, MIN_GRADED, GRACE_MIN };
 })();
