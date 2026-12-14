@@ -721,7 +721,8 @@ function renderDetail(s) {
   st.appendChild(main);
 
   const why = el('section', 'panel pstack');
-  why.appendChild(el('h2', '', 'Where the model number comes from'));
+  why.appendChild(el('h2', '', 'The Model'));
+  { const mn = el('div', 'drow'), mv = el('div', 'dv'); if (nul(b.pricing_version_name) || b.pricing_version_name === '') mv.appendChild(naSpan()); else mv.textContent = b.pricing_version_name; mn.appendChild(mv); why.appendChild(mn); }
   // One layout for every row: small muted label on its own line, value(s) below, full width, left-aligned.
   const row = (k, v) => {
     const d = el('div', 'drow'); d.appendChild(el('div', 'dk', k));
