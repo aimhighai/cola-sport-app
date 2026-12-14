@@ -357,15 +357,17 @@ function gameModelBlock(g, opts) {
   const ar = rt('away', g.away_name || 'Away', g.away_off_rtg, g.away_def_rtg, g.away_net_rtg);
   if (!opts.skipRatings) b.appendChild(gRow('Team ratings', hr || ar ? [ar, hr].filter(Boolean).join('. ') + '.' : 'Not available yet', hr || ar ? '' : 'na'));
   if (lg === 'nba' && !opts.skipInjuries) {
-    let t;
+    let t, cls = null;
     if (g.availability_status === 'ok' && isNum(g.availability_adjustment)) {
       const adj = Number(g.availability_adjustment), hn = shortTeam(g.home_name, lg), an = shortTeam(g.away_name, lg);
       const cnt = ColaLogic.injuryCountText({ players: asArr(g.availability_players) }, hn, an);
       t = Math.abs(adj) < 0.05 ? 'No change to the forecast.' : fmtNum(Math.abs(adj), 1) + ' pts toward ' + (adj > 0 ? hn : an) + (cnt ? ' (' + cnt + ').' : '.');
-    } else if (!nul(g.availability_status)) t = 'Injury reports missing or too old, not applied.';
+    } else if (['fetch_stale', 'no_report', 'not_submitted'].includes(g.availability_status)) { t = 'Injury file is missing'; cls = 'neg'; }
+    else if (!nul(g.availability_status)) t = 'Injury reports missing or too old, not applied.';
     else t = 'Not available yet';
-    b.appendChild(gRow('Injuries adjustment', t, nul(g.availability_status) ? 'na' : ''));
+    b.appendChild(gRow('Injuries adjustment', t, cls !== null ? cls : nul(g.availability_status) ? 'na' : ''));
   }
+  if (lg === 'ncaab' && !opts.skipInjuries) b.appendChild(gRow('Injuries adjustment', 'Injury data not available for college basketball', 'na'));
   if (nul(g.mu_margin) && nul(g.fair_spread_home)) b.appendChild(gRow('Predicted result', 'No forecast yet', 'na'));
   else {
     const m = nul(g.mu_margin) ? -Number(g.fair_spread_home) : Number(g.mu_margin);
