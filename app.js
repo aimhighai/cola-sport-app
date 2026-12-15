@@ -408,7 +408,7 @@ function gameModelBlock(g, opts) {
     else b.appendChild(gRow('Injuries adjustment', 'Not available yet', 'na'));
   }
   if (lg === 'ncaab' && !opts.skipInjuries) b.appendChild(gRow('Injuries adjustment', 'Injury data not available for college basketball', 'na'));
-  if (nul(g.mu_margin) && nul(g.fair_spread_home)) b.appendChild(gRow('Predicted result', 'No forecast yet', 'na'));
+  if (nul(g.mu_margin) && nul(g.fair_spread_home)) b.appendChild(gRow('Predicted result', ColaLogic.noForecastReason(g), 'na'));
   else {
     const m = nul(g.mu_margin) ? -Number(g.fair_spread_home) : Number(g.mu_margin);
     const r = Number(m.toFixed(1));
@@ -484,7 +484,7 @@ function gameDecisionBlock(g) {
     if (nul(st)) msg = ['Decision', 'Window not published yet'];
     else if (st === 'not_in_window') msg = frozen ? ['Decision', 'The betting window passed without a decision.'] : ['Betting window', nul(g.window_opens_at) ? 'Window not published yet' : 'Betting window opens at ' + clockTime(g.window_opens_at)];
     else if (st === 'betting_off_for_league') msg = ['Decision', 'Betting is off for this league.'];
-    else if (st === 'no_forecast') msg = ['Decision', 'No forecast yet, so no bet decision.'];
+    else if (st === 'no_forecast') msg = ['Decision', 'No bet: ' + ColaLogic.noForecastReason(g).replace(/^No forecast: /, '')];
     else if (st === 'injury_data_missing') msg = ['Decision', 'Not bet: injury reports missing, forecast not trusted.'];
     else if (st === 'no_price') msg = ['Decision', 'Not bet: no DraftKings price available.'];
     else msg = ['Decision', st === 'evaluated' ? 'No bet. No candidates were stored.' : 'No decision yet.'];

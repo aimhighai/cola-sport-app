@@ -192,5 +192,13 @@ var ColaLogic = (function () {
     if (!name) return { name: 'Model not available yet', what: null, example: null };
     return { name, what: info ? info.what : null, example: info ? info.example : null };
   }
-  return { MODEL_INFO, CURRENT_MODEL, tileVisible, modelTile, nflVenueInfo, nflWeatherLines, nflInjuryLines, nflStarterLines, withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, awaiting, agg, totalOf, byVersion, MIN_GRADED, GRACE_MIN };
+  // Reason a game has no forecast, from app_games fields. A team with no net rating cannot be priced.
+  function noForecastReason(g) {
+    const h = !!g && nul(g.home_net_rtg), a = !!g && nul(g.away_net_rtg);
+    const nc = !!g && g.league === 'ncaab', d1 = nc ? ' (not a Division I team)' : '', d2 = nc ? ' (not Division I teams)' : '';
+    if (h && a) return 'No forecast: ' + (g.home_name || 'home team') + ' and ' + (g.away_name || 'away team') + ' have no rating' + d2;
+    if (h || a) return 'No forecast: ' + ((h ? g.home_name : g.away_name) || (h ? 'home team' : 'away team')) + ' has no rating' + d1;
+    return 'No forecast: next model run has not priced this game yet';
+  }
+  return { noForecastReason, MODEL_INFO, CURRENT_MODEL, tileVisible, modelTile, nflVenueInfo, nflWeatherLines, nflInjuryLines, nflStarterLines, withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, awaiting, agg, totalOf, byVersion, MIN_GRADED, GRACE_MIN };
 })();
