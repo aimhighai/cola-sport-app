@@ -281,7 +281,29 @@ function leagueChips() {
     b.addEventListener('click', () => { state.league = lg; render(); });
     n.appendChild(b);
   }
-  return n;
+  const mt = modelTile();
+  if (!mt) return n;
+  const w = el('div'); w.append(n, mt); return w;
+}
+// Model tile (3.9.11): one line with the live model name for the selected league; tap shows what it does and one example.
+function liveModel(lg) {
+  const g = (Array.isArray(state.gm) ? state.gm : []).filter((x) => x.league === lg && !nul(x.forecast_pricing_version)).sort((x, y) => new Date(y.tip_utc) - new Date(x.tip_utc))[0];
+  if (g) return [g.forecast_pricing_version, g.forecast_model_name];
+  const b = state.bets.filter((x) => x.league === lg && !nul(x.pricing_version)).sort((x, y) => new Date(y.as_of) - new Date(x.as_of))[0];
+  return b ? [b.pricing_version, b.pricing_version_name] : [null, null];
+}
+function modelTile() {
+  const [id, nm] = liveModel(state.league);
+  const t = ColaLogic.modelTile(state.league, id, nm);
+  if (!t) return null;
+  const open = !!state.tileOpen && !!t.what;
+  const b = el('button', 'mtile' + (open ? ' open' : ''));
+  b.type = 'button'; b.setAttribute('aria-expanded', open ? 'true' : 'false');
+  const hd = el('span', 'mth'); hd.append(el('span', 'mtl', 'Model:'), el('span', 'mtn', t.name)); b.appendChild(hd);
+  if (open) { b.appendChild(el('span', 'mtd', t.what)); if (t.example) b.appendChild(el('span', 'mtd', 'Example: ' + t.example)); }
+  if (t.what) b.addEventListener('click', () => { state.tileOpen = !state.tileOpen; render(); });
+  else b.disabled = true;
+  return b;
 }
 const inLeague = (b) => state.league === 'all' || b.league === state.league;
 
@@ -607,6 +629,7 @@ function tableHead() {
 }
 
 function renderResults(s) {
+  { const mt = modelTile(); if (mt) { mt.classList.add('solo'); s.appendChild(mt); } }
   const sc = el('div', 'sub', 'DraftKings paper bets, $' + BANKROLL_USD.toLocaleString('en-US') + ' bankroll'); sc.style.cssText = 'padding:0 20px 8px';
   s.appendChild(sc);
   const st = el('div', 'stack');
@@ -836,6 +859,7 @@ function renderDetail(s) {
 
 // ---- Alerts: no data source in the app yet; mockup shown with "not available yet" ----
 function renderAlerts(s) {
+  { const mt = modelTile(); if (mt) { mt.classList.add('solo'); s.appendChild(mt); } }
   const st = el('div', 'stack');
   const lt = el('h2', 'sub', 'Latest'); lt.style.cssText = 'margin:4px 0 0;font-size:13px;font-weight:600'; st.appendChild(lt);
   const n = el('div', 'note'); const nt = el('div', 'neg', 'Push notifications not available yet'); nt.style.cssText = 'font-weight:700;overflow-wrap:anywhere'; n.appendChild(nt); st.appendChild(n);

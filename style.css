@@ -130,3 +130,9 @@ button{font:inherit;color:var(--fg);cursor:pointer}
 .gsearchwrap{padding:0 20px 12px}
 .gsearch{width:100%;font:inherit;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
 .gtile{cursor:pointer}.gtile .gbody[hidden]{display:none}.gtile .name::after{content:"\25BE";float:right;color:var(--mut);margin-left:8px}.gtile.open .name::after{content:"\25B4"}
+
+.mtile{display:flex;flex-direction:column;gap:6px;width:calc(100% - 40px);margin:-8px 20px 12px;text-align:left;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-size:13px;line-height:1.4}
+.mtile .mtl{color:var(--mut);font-size:13px}.mtile .mtn{font-weight:600;overflow-wrap:anywhere}.mtile .mtd{font-size:13px;font-weight:400;color:var(--fg)}
+.mtile.open{border-color:var(--acc)}.mtile:disabled{cursor:default;color:var(--fg)}
+.mtile .mth{display:flex;gap:6px;align-items:baseline}
+.mtile.solo{margin-top:0}
