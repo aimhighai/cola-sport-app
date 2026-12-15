@@ -289,8 +289,7 @@ function leagueChips() {
 function liveModel(lg) {
   const g = (Array.isArray(state.gm) ? state.gm : []).filter((x) => x.league === lg && !nul(x.forecast_pricing_version)).sort((x, y) => new Date(y.tip_utc) - new Date(x.tip_utc))[0];
   if (g) return [g.forecast_pricing_version, g.forecast_model_name];
-  const b = state.bets.filter((x) => x.league === lg && !nul(x.pricing_version)).sort((x, y) => new Date(y.as_of) - new Date(x.as_of))[0];
-  return b ? [b.pricing_version, b.pricing_version_name] : [null, null];
+  return [null, null];   // no forecast today: modelTile uses the current model for the league, never the newest bet's version
 }
 function modelTile() {
   const [id, nm] = liveModel(state.league);
