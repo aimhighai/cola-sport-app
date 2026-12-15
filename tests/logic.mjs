@@ -201,7 +201,10 @@ t('tile: visible for a single league, hidden on ALL', () => {
 t('tile: text keyed by version; unknown version shows name only', () => {
   const a = L.modelTile('nfl', 'nfl-4w', 'NFL name'); assert.equal(a.name, 'NFL name'); assert.ok(a.what && a.example);
   const b = L.modelTile('nfl', 'nfl-9', 'NFL new'); assert.deepEqual([b.name, b.what, b.example], ['NFL new', null, null]);
-  assert.equal(L.modelTile('nba', null, null).what, null);
+  const c = L.modelTile('nfl', null, null); assert.equal(c.name, L.MODEL_INFO['nfl-4w'].name); assert.ok(c.what && c.example);   // no game today -> current model, expandable
+  assert.ok(L.modelTile('nba', null, null).what && L.modelTile('ncaab', null, null).what);
+  assert.deepEqual(['nfl','nba','ncaab','wnba'].map((l) => L.CURRENT_MODEL[l]), ['nfl-4w','nba-3','ncaab-2','wnba-ratings']);
+  const d = L.modelTile('nfl', 'nfl-3w', null); assert.deepEqual([d.name, d.what], ['nfl-3w', null]);   // unknown version from today's row -> name only
   assert.ok(L.modelTile('wnba', null, null).what);
 });
 t('app: tile is built by leagueChips so every tab shows it', () => {
