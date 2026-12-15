@@ -362,7 +362,7 @@ function gameModelBlock(g, opts) {
   }
   // Unit of the stored rating: points per 100 possessions for basketball, points per game for NFL (config.py LeagueModel rating_unit 'points_per_game'; ratings.py POINTS_UNIT).
   const rUnit = lg === 'nfl' ? 'points per game' : 'per 100 possessions';
-  const rt = (side, name, off, def, net, pace) => (isNum(off) && isNum(def) ? name + ' scores ' + fmtNum(off, 1) + ', allows ' + fmtNum(def, 1) + ' ' + rUnit + (isNum(net) ? ' (net ' + fmtSigned(net, 1) + ')' : '') + (isNum(pace) ? ', pace ' + fmtNum(pace, 1) : '') : null);
+  const rt = (side, name, off, def, net, pace) => (isNum(off) && isNum(def) ? name + ' scores ' + fmtNum(off, 1) + ', allows ' + fmtNum(def, 1) + ' ' + rUnit + (isNum(net) ? ' (net ' + fmtSigned(net, 1) + ')' : '') + (isNum(pace) && lg !== 'nfl' ? ', pace ' + fmtNum(pace, 1) : '') : null);
   const hr = rt('home', g.home_name || 'Home', g.home_off_rtg, g.home_def_rtg, g.home_net_rtg, g.home_pace);
   const ar = rt('away', g.away_name || 'Away', g.away_off_rtg, g.away_def_rtg, g.away_net_rtg, g.away_pace);
   // One team per line (PO issue 137).
