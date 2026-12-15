@@ -167,5 +167,27 @@ var ColaLogic = (function () {
     }
     return out;
   }
-  return { nflVenueInfo, nflWeatherLines, nflInjuryLines, nflStarterLines, withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, awaiting, agg, totalOf, byVersion, MIN_GRADED, GRACE_MIN };
+  const MODEL_INFO = {
+    "nba-3": { name: null, what: "A rating for every team is built from the games played so far: points scored and allowed per 100 possessions, and pace. Those give an expected score for each side, a small home-court edge is added, and the gap is the expected margin. Injuries then adjust it: each player who is listed out is valued from his own box-score numbers (what he produces per minute, weighted by the minutes he usually plays), and the margin moves by about 0.8 times the difference between the two teams' missing value. The margin becomes a win chance using the usual spread of NBA results, about 14.5 points. A bet is placed only when our chance is at least 54% and the expected profit at the DraftKings price is at least 3%.",
+      example: "Ratings say the home team wins by 5.6. Its key player is out and his value is 2.0 points, so the margin drops by 0.8 x 2.0 = 1.6, to 4.0. A 4.0-point margin is a 61% chance. DraftKings offers the home team at -135, which implies 57%, so the expected profit is 5.9%. Both limits are met: the bet is placed." },
+    "ncaab-2": { name: null, what: "A rating for every team is built from the games played so far: points scored and allowed per 100 possessions, and pace. Those give an expected score for each side, a home-court edge is added, and the gap is the expected margin. Injuries and lineups are not used. The margin becomes a win chance using the usual spread of college basketball results, about 12.7 points. A bet is placed only when our chance is at least 54% and the expected profit at the DraftKings price is at least 3%.",
+      example: "Ratings say the home team wins by 4.0 points, which is a 62% chance. DraftKings offers the home team at -140, which implies 58%, so the expected profit is 6.9%. Both limits are met: the bet is placed." },
+    "nfl-4w": { name: null, what: "Every team has an Elo rating, which rises after wins and falls after losses, plus an offence and defence rating from expected points added per play (adjusted for the opponent, with recent games counting more). Elo and those ratings together give the expected margin, with the home-field edge in the Elo part. The starting quarterback is the first quarterback on the team's depth chart. If he may miss the game, points come off that team's expected score: his chance of missing (100% if out or doubtful, 39% if questionable) times his measured value, which is how much better that team's results were with him than without him. A quarterback who has already missed his team's recent games counts for less, since the team is used to playing without him. For totals, forecast wind of 11 mph or more lowers the expected total by 3.7 to 6.6 points, and rain of 3 mm or more by 6.7 points (outdoor games only). Margins and totals become win chances with the usual spread of NFL results. A bet is placed only when our chance is at least 54% and the expected profit at the DraftKings price is at least 3%. NFL bets can be moneyline, spread or total.",
+      example: "Total line is 41.5. The raw forecast is 45.0 points. Forecast wind is 18 mph, so 3.9 points come off. The home quarterback is questionable (39% chance he misses) and his measured value is 6.0 points, so 0.39 x 6.0 = 2.3 more come off, leaving 38.8. That is a 58% chance of the Under. DraftKings offers the Under at -120, which implies 55%, so the expected profit is 6.1%. Both limits are met: the bet is placed." },
+    "wnba-ratings": { name: "WNBA - ratings, forecasts only (no bets)", what: "A rating for every team is built from the games played so far: points scored and allowed per 100 possessions, and pace. Those give an expected score for each side, a home-court edge is added, and the gap is the expected margin. Injuries are not used. The margin becomes a win chance using the usual spread of WNBA results, about 10.5 points. WNBA forecasts are shown but no WNBA bets are placed; betting is not switched on for this league.",
+      example: "Ratings say the home team wins by 3.0 points, which is a 61% chance of a home win." }
+  };
+  const TILE_LEAGUES = ['nba', 'ncaab', 'nfl', 'wnba'];
+  // The tile shows for a single league only (never ALL), on every tab. Name comes from the live forecast/bet row; the text is
+  // keyed by model version id, so a version with no entry shows its name only.
+  const tileVisible = (league) => TILE_LEAGUES.includes(league);
+  function modelTile(league, versionId, versionName) {
+    if (!tileVisible(league)) return null;
+    const id = versionId || (league === 'wnba' ? 'wnba-ratings' : null);
+    const info = id && Object.prototype.hasOwnProperty.call(MODEL_INFO, id) ? MODEL_INFO[id] : null;
+    const name = (!nul(versionName) && versionName !== '') ? versionName : (info && info.name) || null;
+    if (!name) return { name: 'Model not available yet', what: null, example: null };
+    return { name, what: info ? info.what : null, example: info ? info.example : null };
+  }
+  return { MODEL_INFO, tileVisible, modelTile, nflVenueInfo, nflWeatherLines, nflInjuryLines, nflStarterLines, withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, awaiting, agg, totalOf, byVersion, MIN_GRADED, GRACE_MIN };
 })();

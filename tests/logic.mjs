@@ -193,4 +193,20 @@ t('app: off-season banner hidden on ALL, pace on Games/Today (#140, #159)', () =
   assert.match(app, /g\.home_pace/);
   assert.match(app, /home_pace: rt/);
 });
+// 3.9.11 model tile
+t('tile: visible for a single league, hidden on ALL', () => {
+  for (const lg of ['nba', 'ncaab', 'nfl', 'wnba']) { assert.equal(L.tileVisible(lg), true); assert.notEqual(L.modelTile(lg, null, null), null); }
+  assert.equal(L.tileVisible('all'), false); assert.equal(L.modelTile('all', 'nba-3', 'x'), null);
+});
+t('tile: text keyed by version; unknown version shows name only', () => {
+  const a = L.modelTile('nfl', 'nfl-4w', 'NFL name'); assert.equal(a.name, 'NFL name'); assert.ok(a.what && a.example);
+  const b = L.modelTile('nfl', 'nfl-9', 'NFL new'); assert.deepEqual([b.name, b.what, b.example], ['NFL new', null, null]);
+  assert.equal(L.modelTile('nba', null, null).what, null);
+  assert.ok(L.modelTile('wnba', null, null).what);
+});
+t('app: tile is built by leagueChips so every tab shows it', () => {
+  assert.match(app, /const mt = modelTile\(\)/);
+  assert.equal((app.match(/s\.appendChild\(leagueChips\(\)\)/g) || []).length, 3);
+  assert.equal((app.match(/classList\.add\('solo'\)/g) || []).length, 2);   // Results and Alerts have no chips: tile stands alone
+});
 console.log(`PASS ${n} checks`);
