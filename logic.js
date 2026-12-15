@@ -195,8 +195,8 @@ var ColaLogic = (function () {
   // Reason a game has no forecast, from app_games fields. A team with no net rating cannot be priced.
   function noForecastReason(g) {
     const h = !!g && nul(g.home_net_rtg), a = !!g && nul(g.away_net_rtg);
-    const d1 = g && g.league === 'ncaab' ? ' (not a Division I team)' : '';
-    if (h && a) return 'No forecast: ' + (g.home_name || 'home team') + ' and ' + (g.away_name || 'away team') + ' have no rating' + d1;
+    const nc = !!g && g.league === 'ncaab', d1 = nc ? ' (not a Division I team)' : '', d2 = nc ? ' (not Division I teams)' : '';
+    if (h && a) return 'No forecast: ' + (g.home_name || 'home team') + ' and ' + (g.away_name || 'away team') + ' have no rating' + d2;
     if (h || a) return 'No forecast: ' + ((h ? g.home_name : g.away_name) || (h ? 'home team' : 'away team')) + ' has no rating' + d1;
     return 'No forecast: next model run has not priced this game yet';
   }

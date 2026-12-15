@@ -214,7 +214,7 @@ t('app: tile is built by leagueChips so every tab shows it', () => {
 });
 t('no-forecast reason', () => {
   assert.equal(L.noForecastReason({ league: 'ncaab', home_name: 'Duke', away_name: 'Lesley', home_net_rtg: 5, away_net_rtg: null }), 'No forecast: Lesley has no rating (not a Division I team)');
-  assert.equal(L.noForecastReason({ league: 'ncaab', home_name: 'Texas College', away_name: 'Bluefield', home_net_rtg: null, away_net_rtg: null }), 'No forecast: Texas College and Bluefield have no rating (not a Division I team)');
+  assert.equal(L.noForecastReason({ league: 'ncaab', home_name: 'Texas College', away_name: 'Bluefield', home_net_rtg: null, away_net_rtg: null }), 'No forecast: Texas College and Bluefield have no rating (not Division I teams)');
   assert.equal(L.noForecastReason({ league: 'nba', home_name: 'A', away_name: 'B', home_net_rtg: null, away_net_rtg: 1 }), 'No forecast: A has no rating');
   assert.equal(L.noForecastReason({ league: 'nba', home_name: 'A', away_name: 'B', home_net_rtg: 2, away_net_rtg: 1 }), 'No forecast: next model run has not priced this game yet');
 });
