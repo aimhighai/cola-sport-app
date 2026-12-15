@@ -182,10 +182,15 @@ t('injuries: one line per team, Out first, detail in brackets, empty team says n
   deq(L.nflInjuryLines({ game_injuries: [] }, 'A', 'B'), ['B: none listed', 'A: none listed']);
   assert.equal(L.nflInjuryLines({}, 'A', 'B'), null);
 });
-t('app: NFL info blocks on the Games tab only, attribution present', () => {
+t('app: NFL info blocks on the Games tab only, no weather source line (#145)', () => {
   assert.match(app, /body\.append\(\.\.\.whyBetBlocks\(g\), \.\.\.nflInfoBlocks\(g\)\)/);
-  assert.match(app, /Weather data by /);
-  assert.match(app, /open-meteo\.com/);
+  assert.ok(!/Weather data by /.test(app));
+  assert.ok(!/open-meteo\.com/.test(app));
   assert.ok(!/nflInfoBlocks/.test(app.split('function betAsGame')[1].split('function gameTile')[0].replace(/function nflInfoBlocks[\s\S]*$/, '')));
+});
+t('app: off-season banner hidden on ALL, pace on Games/Today (#140, #159)', () => {
+  assert.match(app, /f\.bet_selection === 'off-season'\) continue/);
+  assert.match(app, /g\.home_pace/);
+  assert.match(app, /home_pace: rt/);
 });
 console.log(`PASS ${n} checks`);

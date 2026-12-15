@@ -204,6 +204,8 @@ const freshFor = (byChip) => (byChip && state.league !== 'all' ? state.fresh.fil
 function banners(byChip) {
   const w = el('div', 'banners');
   for (const f of freshFor(byChip)) {
+    // Out of season (view signal: no game in the next 7 days): no banner on the ALL tab, any league (#140).
+    if (byChip && state.league === 'all' && f.bet_selection === 'off-season') continue;
     const stale = ColaLogic.oddsProblem(f);
     const d = el('div', 'banner' + (f.bet_selection === 'paused' ? ' paused' : stale ? ' stale' : ''));
     d.textContent = f.league.toUpperCase() + ': odds ' + (f.odds_age_min === null ? 'never' : fmtNum(f.odds_age_min, 0) + ' min old') +
@@ -360,9 +362,9 @@ function gameModelBlock(g, opts) {
   }
   // Unit of the stored rating: points per 100 possessions for basketball, points per game for NFL (config.py LeagueModel rating_unit 'points_per_game'; ratings.py POINTS_UNIT).
   const rUnit = lg === 'nfl' ? 'points per game' : 'per 100 possessions';
-  const rt = (side, name, off, def, net) => (isNum(off) && isNum(def) ? name + ' scores ' + fmtNum(off, 1) + ', allows ' + fmtNum(def, 1) + ' ' + rUnit + (isNum(net) ? ' (net ' + fmtSigned(net, 1) + ')' : '') : null);
-  const hr = rt('home', g.home_name || 'Home', g.home_off_rtg, g.home_def_rtg, g.home_net_rtg);
-  const ar = rt('away', g.away_name || 'Away', g.away_off_rtg, g.away_def_rtg, g.away_net_rtg);
+  const rt = (side, name, off, def, net, pace) => (isNum(off) && isNum(def) ? name + ' scores ' + fmtNum(off, 1) + ', allows ' + fmtNum(def, 1) + ' ' + rUnit + (isNum(net) ? ' (net ' + fmtSigned(net, 1) + ')' : '') + (isNum(pace) && lg !== 'nfl' ? ', pace ' + fmtNum(pace, 1) : '') : null);
+  const hr = rt('home', g.home_name || 'Home', g.home_off_rtg, g.home_def_rtg, g.home_net_rtg, g.home_pace);
+  const ar = rt('away', g.away_name || 'Away', g.away_off_rtg, g.away_def_rtg, g.away_net_rtg, g.away_pace);
   // One team per line (PO issue 137).
   if (!opts.skipRatings) b.appendChild(gRow('Team ratings', hr || ar ? [ar, hr].filter(Boolean).map((x) => x + '.').join('\n') : 'Not available yet', hr || ar ? 'lines' : 'na'));
   if (lg === 'nba' && !opts.skipInjuries) {
@@ -485,8 +487,8 @@ function betAsGame(b) {
     is_started: Date.parse(b.tip_utc) <= Date.now(),
     mu_margin: pick('mu_margin'), mu_total: pick('mu_total'), fair_spread_home: pick('fair_spread_home'), fair_total: pick('fair_total'),
     p_home_win: pick('p_home_win'),
-    home_off_rtg: rt ? rt.home.off_rtg : gm.home_off_rtg, home_def_rtg: rt ? rt.home.def_rtg : gm.home_def_rtg, home_net_rtg: rt ? net(rt.home) : gm.home_net_rtg,
-    away_off_rtg: rt ? rt.away.off_rtg : gm.away_off_rtg, away_def_rtg: rt ? rt.away.def_rtg : gm.away_def_rtg, away_net_rtg: rt ? net(rt.away) : gm.away_net_rtg,
+    home_off_rtg: rt ? rt.home.off_rtg : gm.home_off_rtg, home_def_rtg: rt ? rt.home.def_rtg : gm.home_def_rtg, home_net_rtg: rt ? net(rt.home) : gm.home_net_rtg, home_pace: rt && isNum(rt.home.pace) ? rt.home.pace : gm.home_pace,
+    away_off_rtg: rt ? rt.away.off_rtg : gm.away_off_rtg, away_def_rtg: rt ? rt.away.def_rtg : gm.away_def_rtg, away_net_rtg: rt ? net(rt.away) : gm.away_net_rtg, away_pace: rt && isNum(rt.away.pace) ? rt.away.pace : gm.away_pace,
     availability_status: inp ? inp.availability_status : gm.availability_status,
     availability_adjustment: inp ? inp.adjustment : gm.availability_adjustment,
     availability_players: asArr(b.availability_players).length ? asArr(b.availability_players) : (inp && Array.isArray(inp.players) ? inp.players : gm.availability_players),
@@ -520,13 +522,6 @@ function nflInfoBlocks(g) {
   const w = ColaLogic.nflWeatherLines(g, Date.now());
   if (w) wb.appendChild(gRow('Kickoff forecast', w.join('\n'), 'lines'));
   else wb.appendChild(gRow('Kickoff forecast', 'Not available yet', 'na'));
-  const at = el('div', 'small');
-  at.append('Weather data by ');
-  const a = el('a', '', 'Open-Meteo.com');
-  a.href = 'https://open-meteo.com/'; a.target = '_blank'; a.rel = 'noopener noreferrer';
-  a.addEventListener('click', (e) => e.stopPropagation());
-  at.appendChild(a);
-  wb.appendChild(at);
   const ib = el('div', 'gblock');
   ib.appendChild(gHead('Injuries'));
   const il = ColaLogic.nflInjuryLines(g, hn, an);
