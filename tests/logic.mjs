@@ -121,6 +121,11 @@ t('byVersion groups by name, counts graded bets, sums units', () => {
   const r = L.byVersion([vb('A', 'win', 1), vb('A', 'loss', -1), vb('A', 'push', 0), vb('B', 'win', 2), vb('B', null, 0), vb('B', 'win', 1, false)]);
   assert.equal(JSON.stringify(r.map((x) => [x.name, x.n, x.units])), JSON.stringify([['A', 3, 0], ['B', 1, 2]]));
 });
+t('byVersion counts wins, losses and pushes per version', () => {
+  const r = L.byVersion([vb('A', 'win', 1), vb('A', 'win', 1), vb('A', 'loss', -1), vb('A', 'push', 0), vb('B', 'push', 0), vb('B', 'win', 1, false)]);
+  assert.equal(JSON.stringify(r.map((x) => [x.name, x.wins, x.losses, x.pushes])), JSON.stringify([['A', 2, 1, 1], ['B', 0, 0, 1]]));
+});
+t('app: model version row shows W-L-P', () => assert.ok(/v\.wins \+ '-' \+ v\.losses \+ '-' \+ v\.pushes/.test(app)));
 t('byVersion: under 100 graded bets is tooFew, 100 is not', () => {
   const r = L.byVersion([...many('Few', 99, 1), ...many('Enough', 100, 1)]);
   assert.equal(r.find((x) => x.name === 'Few').tooFew, true);

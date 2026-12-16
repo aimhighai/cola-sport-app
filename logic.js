@@ -46,8 +46,9 @@ var ColaLogic = (function () {
     for (const b of bets) {
       if (nul(b.result) || !b.is_draftkings) continue;
       const k = nul(b.pricing_version_name) || b.pricing_version_name === '' ? 'Version not recorded' : String(b.pricing_version_name);
-      const a = m[k] || (m[k] = { name: k, n: 0, units: 0, usdUnits: 0 });
+      const a = m[k] || (m[k] = { name: k, n: 0, units: 0, usdUnits: 0, wins: 0, losses: 0, pushes: 0 });
       a.n += 1; a.units += Number(b.staked_units || 0);
+      if (b.result === 'win') a.wins += 1; else if (b.result === 'loss') a.losses += 1; else a.pushes += 1;
     }
     return Object.values(m).map((a) => Object.assign(a, { tooFew: a.n < MIN_GRADED })).sort((x, y) => x.name.localeCompare(y.name));
   }
