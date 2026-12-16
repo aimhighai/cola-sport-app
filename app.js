@@ -658,12 +658,12 @@ function renderResults(s) {
   }
   st.appendChild(lg);
   const vs = el('section', 'panel');
-  vs.appendChild(el('h2', '', 'By model version'));
+  vs.appendChild(el('h2', '', 'By model version (W-L-P)'));
   const vers = ColaLogic.byVersion(state.bets);
   if (!vers.length) vs.appendChild(el('p', 'empty', 'No graded bets yet.'));
   for (const v of vers) {
     const d = el('div', 'lrow' + (v.tooFew ? ' dim' : '')); const o = el('div', 'r1');
-    o.append(el('span', '', v.name), el('span', v.tooFew ? '' : sign(v.units), usdSigned(v.units * UNIT_USD) + ' (' + (v.units > 0 ? '+' : '') + v.units.toFixed(1) + ' units)'), el('span', '', v.n + ' bets'));
+    o.append(el('span', '', v.name), el('span', v.tooFew ? '' : sign(v.units), usdSigned(v.units * UNIT_USD) + ' (' + (v.units > 0 ? '+' : '') + v.units.toFixed(1) + ' units)'), el('span', '', v.wins + '-' + v.losses + '-' + v.pushes), el('span', '', v.n + ' bets'));
     d.appendChild(o);
     if (v.tooFew) d.appendChild(el('div', 'r2', 'Too few bets to judge (' + v.n + ' of ' + ColaLogic.MIN_GRADED + ')'));
     vs.appendChild(d);
