@@ -628,7 +628,6 @@ function tableHead() {
 }
 
 function renderResults(s) {
-  { const mt = modelTile(); if (mt) { mt.classList.add('solo'); s.appendChild(mt); } }
   const sc = el('div', 'sub', 'DraftKings paper bets, $' + BANKROLL_USD.toLocaleString('en-US') + ' bankroll'); sc.style.cssText = 'padding:0 20px 8px';
   s.appendChild(sc);
   const st = el('div', 'stack');
