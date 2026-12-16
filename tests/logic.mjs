@@ -210,7 +210,8 @@ t('tile: text keyed by version; unknown version shows name only', () => {
 t('app: tile is built by leagueChips so every tab shows it', () => {
   assert.match(app, /const mt = modelTile\(\)/);
   assert.equal((app.match(/s\.appendChild\(leagueChips\(\)\)/g) || []).length, 3);
-  assert.equal((app.match(/classList\.add\('solo'\)/g) || []).length, 2);   // Results and Alerts have no chips: tile stands alone
+  assert.equal((app.match(/classList\.add\('solo'\)/g) || []).length, 1);   // Alerts has no chips: tile stands alone
+  assert.ok(!/function renderResults[\s\S]*?\r?\n}\r?\n/.exec(app)[0].includes('modelTile'));   // Results shows no model tile (issue 162)
 });
 t('no-forecast reason', () => {
   assert.equal(L.noForecastReason({ league: 'ncaab', home_name: 'Duke', away_name: 'Lesley', home_net_rtg: 5, away_net_rtg: null }), 'No forecast: Lesley has no rating (not a Division I team)');
