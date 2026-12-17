@@ -421,7 +421,9 @@ function failSentence(g, c, f) {
   switch (f.check) {
     case 'already_bet': return 'Already bet on this market or game.';
     case 'not_best_pick': return 'Another side in this market has the higher expected profit.';
-    case 'stake_cap': return 'Stake limit for this game reached.';
+    case 'stake_cap': return 'Stake limit reached.';
+    case 'game_cap': return 'Stake limit for this game reached.';
+    case 'stake_too_small': return 'Stake too small to place.';
     case 'quarterback_unconfirmed': return 'Quarterback not confirmed yet, bet on hold.';
     case 'market_not_bet_by_rule': return 'Not bet by rule';
     default: return null;
