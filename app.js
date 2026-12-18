@@ -274,7 +274,7 @@ function appHeader() {
 function leagueChips() {
   const n = el('nav', 'chips'); n.setAttribute('aria-label', 'Leagues');
   const extra = [...new Set(state.bets.map((b) => b.league))].filter((x) => !LEAGUES.includes(x));
-  for (const lg of ['nfl', 'all', ...LEAGUES.filter((x) => x !== 'nfl'), ...extra]) {   // NFL first on the left (PO Dec 18)
+  for (const lg of ['all', 'nfl', ...LEAGUES.filter((x) => x !== 'nfl'), ...extra]) {   // All, then NFL (PO Dec 18)
     const b = el('button', 'chip' + (state.league === lg ? ' on' : ''));
     if (lg !== 'all') b.appendChild(icon(lg === 'nfl' ? 'football' : 'basketball', 16));
     b.appendChild(el('span', null, lg === 'all' ? 'All' : lg.toUpperCase()));

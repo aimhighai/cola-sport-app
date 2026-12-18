@@ -270,6 +270,6 @@ t('app: Today tile is Games, Bets, Open, Win, Loss; no data status in it (PO Dec
   assert.match(r, /cell\('Games'[\s\S]*cell\('Bets'[\s\S]*cell\('Open'[\s\S]*cell\('Win'[\s\S]*cell\('Loss'/);
   assert.ok(!/Games today'|Bets flagged|dataStatus/.test(r));
 });
-t('app: league chips start with NFL on the left (PO Dec 18)', () => assert.match(app, /for \(const lg of \['nfl', 'all'/));
+t('app: league chips are All, then NFL (PO Dec 18)', () => assert.match(app, /for \(const lg of \['all', 'nfl'/));
 t('app: no 1% wording', () => assert.ok(!/(^|[^0-9.])1 ?%/m.test(app)));
 console.log(`PASS ${n} checks`);
