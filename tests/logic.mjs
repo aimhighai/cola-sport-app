@@ -204,8 +204,9 @@ t('app: NFL info blocks on the Games tab only, no weather source line (#145)', (
   assert.ok(!/open-meteo\.com/.test(app));
   assert.ok(!/nflInfoBlocks/.test(app.split('function betAsGame')[1].split('function gameTile')[0].replace(/function nflInfoBlocks[\s\S]*$/, '')));
 });
-t('app: off-season banner hidden on ALL, pace on Games/Today (#140, #159)', () => {
-  assert.match(app, /f\.bet_selection === 'off-season'\) continue/);
+t('app: off-season leagues get no banner, one Out of season tile instead (#140, PO Dec 18); pace on Games/Today (#159)', () => {
+  assert.match(app, /f\.bet_selection === 'off-season'\) \{ off\.push/);
+  assert.match(app, /'Out of season: ' \+ off\.join\(', '\)/);
   assert.match(app, /g\.home_pace/);
   assert.match(app, /home_pace: rt/);
 });
@@ -264,4 +265,11 @@ t('#182 byBetType: 100 settled bets is judgeable', () => {
   const r = L.byBetType(Array.from({ length: 100 }, () => gb('nba', 'spread', 'win', 1)), 10000);
   assert.equal(r[0].total.tooFew, false);
 });
+t('app: Today tile is Games, Bets, Open, Win, Loss; no data status in it (PO Dec 18)', () => {
+  const r = /function renderToday[\s\S]*?\r?\n}\r?\n/.exec(app)[0];
+  assert.match(r, /cell\('Games'[\s\S]*cell\('Bets'[\s\S]*cell\('Open'[\s\S]*cell\('Win'[\s\S]*cell\('Loss'/);
+  assert.ok(!/Games today'|Bets flagged|dataStatus/.test(r));
+});
+t('app: league chips start with NFL on the left (PO Dec 18)', () => assert.match(app, /for \(const lg of \['nfl', 'all'/));
+t('app: no 1% wording', () => assert.ok(!/(^|[^0-9.])1 ?%/m.test(app)));
 console.log(`PASS ${n} checks`);

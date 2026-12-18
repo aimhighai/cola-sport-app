@@ -2,7 +2,7 @@
 // Cola-Picks phone app. Read-only: SELECT on five views, signed-in user only. All data rendered via textContent.
 const SUPABASE_URL = 'https://rmxzzpovhfflhmgnlehx.supabase.co';
 const ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJteHp6cG92aGZmbGhtZ25sZWh4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwNzMyMDYsImV4cCI6MjExMTY0OTIwNn0.MNczKO_D1DDeViKn4WSeZyiznLDZRBRBtIu2sqVGodg'; // public anon key (role anon), safe to ship
-const BANKROLL_USD = 10000; // paper bankroll; 1 unit = 1% = $100
+const BANKROLL_USD = 10000; // paper bankroll; every bet is $100 (PO Dec 18)
 const UNIT_USD = BANKROLL_USD / 100;
 const sb = window.supabase.createClient(SUPABASE_URL, ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
 
@@ -202,9 +202,10 @@ const freshFor = (byChip) => (byChip && state.league !== 'all' ? state.fresh.fil
 // Per-league freshness banner, including the betting status.
 function banners(byChip) {
   const w = el('div', 'banners');
+  const off = [];
   for (const f of freshFor(byChip)) {
-    // Out of season (view signal: no game in the next 7 days): no banner on the ALL tab, any league (#140).
-    if (byChip && state.league === 'all' && f.bet_selection === 'off-season') continue;
+    // Out of season (view signal: no game in the next 7 days): no banner of its own; listed in the last tile instead (PO Dec 18).
+    if (f.bet_selection === 'off-season') { off.push(f.league.toUpperCase()); continue; }
     const stale = ColaLogic.oddsProblem(f);
     const d = el('div', 'banner' + (f.bet_selection === 'paused' ? ' paused' : stale ? ' stale' : ''));
     d.textContent = f.league.toUpperCase() + ': odds ' + (f.odds_age_min === null ? 'never' : fmtNum(f.odds_age_min, 0) + ' min old') +
@@ -213,6 +214,7 @@ function banners(byChip) {
       ', next run ' + fmtTime(f.next_run_at) + (f.bet_selection ? ' - ' + betStatus(f) : '') + (stale ? ' - Odds problem: pull missed' : '');
     w.appendChild(d);
   }
+  if (off.length) w.appendChild(el('div', 'banner', 'Out of season: ' + off.join(', ')));
   return w;
 }
 
@@ -272,7 +274,7 @@ function appHeader() {
 function leagueChips() {
   const n = el('nav', 'chips'); n.setAttribute('aria-label', 'Leagues');
   const extra = [...new Set(state.bets.map((b) => b.league))].filter((x) => !LEAGUES.includes(x));
-  for (const lg of ['all', ...LEAGUES, ...extra]) {
+  for (const lg of ['nfl', 'all', ...LEAGUES.filter((x) => x !== 'nfl'), ...extra]) {   // NFL first on the left (PO Dec 18)
     const b = el('button', 'chip' + (state.league === lg ? ' on' : ''));
     if (lg !== 'all') b.appendChild(icon(lg === 'nfl' ? 'football' : 'basketball', 16));
     b.appendChild(el('span', null, lg === 'all' ? 'All' : lg.toUpperCase()));
@@ -305,37 +307,18 @@ function modelTile() {
 }
 const inLeague = (b) => state.league === 'all' || b.league === state.league;
 
-function dataStatus() {
-  const fr = freshFor(true);
-  if (!fr.length) return [['No freshness data', 'na']];
-  const names = (arr) => arr.map((f) => f.league.toUpperCase()).join(', ');
-  const live = fr.filter((f) => f.bet_selection === 'live');
-  const paused = fr.filter((f) => f.bet_selection === 'paused');
-  const stale = live.filter((f) => ColaLogic.oddsProblem(f));
-  const lines = [];
-  if (live.length) lines.push(['In season: ' + names(live), 'pos']);
-  else if (!paused.length) lines.push(['No league in season', 'na']);
-  if (paused.length) lines.push(['Paused: ' + names(paused), 'neg']);
-  if (stale.length) lines.push(['Odds problem: pull missed: ' + names(stale), 'neg']);
-  return lines;
-}
-
 function renderToday(s) {
   s.appendChild(leagueChips());
   const todays = state.bets.filter((b) => inLeague(b) && ColaLogic.betDay(b) === 'today');
-  const dk = todays.filter((b) => b.is_draftkings && nul(b.result));
+  const dkToday = todays.filter((b) => b.is_draftkings);
   const shown = todays.filter((b) => b.is_draftkings || nul(b.result));
-  const sum = el('section', 'sumrow');
-  const c1 = el('div');
-  if (Array.isArray(state.games)) {
-    const gr = state.games.filter((g) => state.league === 'all' || g.league === state.league);
-    const tot = gr.reduce((a, g) => a + Number(g.games_today || 0), 0);
-    c1.append(el('span', 'small', 'Games today'), el('span', 'big', tot));
-  } else c1.append(el('span', 'small', 'Games'), el('span', 'na', 'not available yet'));
-  const c2 = el('div'); c2.append(el('span', 'small', 'Bets flagged'), el('span', 'big acctxt', dk.length));
-  const c3 = el('div'); c3.appendChild(el('span', 'small', 'Data status'));
-  for (const [t, cls] of dataStatus()) { const dv = el('span', cls, t); dv.style.cssText = 'font-size:13px;font-weight:600;margin-top:5px'; c3.appendChild(dv); }
-  sum.append(c1, c2, c3);
+  // Today tile (PO Dec 18): Games, Bets, Open, Win, Loss. Bets = today's DraftKings bets; Open = not yet graded.
+  const sum = el('section', 'sumrow five');
+  const cell = (k, v, cls) => { const d = el('div'); d.append(el('span', 'small', k)); if (v === null) d.appendChild(el('span', 'na', 'n/a')); else d.appendChild(el('span', 'big ' + (cls || ''), v)); return d; };
+  let games = null;
+  if (Array.isArray(state.games)) games = state.games.filter((g) => state.league === 'all' || g.league === state.league).reduce((a, g) => a + Number(g.games_today || 0), 0);
+  sum.append(cell('Games', games), cell('Bets', dkToday.length, 'acctxt'), cell('Open', dkToday.filter((b) => nul(b.result)).length),
+    cell('Win', dkToday.filter((b) => b.result === 'win').length, 'pos'), cell('Loss', dkToday.filter((b) => b.result === 'loss').length, 'neg'));
   s.appendChild(sum);
   const dh = el('div', 'sechead'); dh.appendChild(el('h2', '', 'Data status')); s.appendChild(dh);
   s.appendChild(banners(true));
@@ -599,7 +582,7 @@ function renderBets(s) {
   s.appendChild(st);
 }
 
-// ---- Results: DraftKings only; profit = staked units x $100 (1 unit = 1% of the $10,000 bankroll); beat-the-closing-line second ----
+// ---- Results: DraftKings only; every bet is $100; profit = staked units x $100 ----
 const agg = ColaLogic.agg; // logic.js
 function byLeague(scope) {
   const m = {};
