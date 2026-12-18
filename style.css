@@ -77,8 +77,8 @@ button{font:inherit;color:var(--fg);cursor:pointer}
 .bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden}
 .bar>div{height:100%;background:var(--acc);border-radius:5px}
 .tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:0 20px}
-.tile{padding:12px;border-radius:14px;background:var(--card);border:1px solid var(--line)}
-.tile .big{font-size:18px}.tile .small{font-size:12px}
+.tile{padding:10px 6px;border-radius:14px;background:var(--card);border:1px solid var(--line)}
+.tile .big{font-size:16px}.tile .small{font-size:12px}
 .lrow{padding:10px 0;border-bottom:1px solid var(--line)}
 .lrow:last-child{border-bottom:0}
 .lrow .r1{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:6px;font-size:13px}
@@ -136,3 +136,21 @@ button{font:inherit;color:var(--fg);cursor:pointer}
 .mtile.open{border-color:var(--acc)}.mtile:disabled{cursor:default;color:var(--fg)}
 .mtile .mth{display:flex;gap:6px;align-items:baseline}
 .mtile.solo{margin-top:0}
+/* Results #182: three-column rows (name, profit, yield) and the By bet type groups with a bar toward 100 settled bets */
+.lrow .r1.r3{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr)}
+.lrow .r1.r3>*{min-width:0;overflow-wrap:anywhere}
+.tgroup{margin-top:12px;padding:12px;border-radius:12px;background:var(--note)}
+.trow .r1{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:6px}
+.trow .r1>*{min-width:0;overflow-wrap:anywhere}
+.trow .r1 span+span{text-align:right}
+.trow .r2{font-size:12px;color:var(--mut);margin-top:2px}
+.trow.l0 .r1{font-size:15px;font-weight:700}
+.trow.l1 .r1{font-size:13px;font-weight:600}
+.trow.l2 .r1{font-size:12.5px}
+.trow.l2{margin-top:8px;padding-left:14px}
+.trow.dim{color:var(--mut)}
+.tleague{border-top:1px solid var(--line);margin-top:10px;padding:8px 0 0 14px}
+.tbar{height:4px;border-radius:2px;background:var(--line);margin-top:6px;overflow:hidden}
+.tbar>div{height:100%;background:#6B7280}
+.tbar.lead>div{background:var(--acc)}
+.lrow.hd.tpad{padding:10px 12px 0}

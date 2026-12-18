@@ -55,6 +55,50 @@ var ColaLogic = (function () {
     }
     return Object.values(m).map((a) => Object.assign(a, { tooFew: a.n < MIN_GRADED })).sort((x, y) => x.name.localeCompare(y.name));
   }
+  // Results by bet type (#182): settled DraftKings game-line bets (props excluded) by market, then league, and for the
+  // moneyline by favorite (price below 0) or underdog (price +100 or more). Settled = win, loss, push (void excluded),
+  // as the tiles (#177). Profit $ = staked_units x (bankroll / 100); staked $ = stake_frac x bankroll; yield = profit / staked.
+  // Fixed rows per group so an empty one shows "No bets yet"; over/under NCAAB only when it has bets; other leagues with bets are added.
+  const BET_TYPES = [
+    { market: 'spread', name: 'Spreads', leagues: ['nba', 'ncaab', 'nfl'], optional: [] },
+    { market: 'moneyline', name: 'Moneyline', leagues: ['nba', 'ncaab', 'nfl'], optional: [], favDog: true },
+    { market: 'total', name: 'Over/under', leagues: ['nfl', 'nba', 'ncaab'], optional: ['ncaab'] },
+  ];
+  const SETTLED = ['win', 'loss', 'push'];
+  function tally() { return { settled: 0, wins: 0, losses: 0, pushes: 0, profitUsd: 0, stakedUsd: 0 }; }
+  function addBet(a, b, bankroll) {
+    a.settled += 1;
+    if (b.result === 'win') a.wins += 1; else if (b.result === 'loss') a.losses += 1; else a.pushes += 1;
+    a.profitUsd += Number(b.staked_units || 0) * (bankroll / 100);
+    a.stakedUsd += Number(b.stake_frac || 0) * bankroll;
+  }
+  function done(a) { a.yield = a.stakedUsd > 0 ? a.profitUsd / a.stakedUsd : null; a.tooFew = a.settled < MIN_GRADED; return a; }
+  function byBetType(bets, bankroll) {
+    const rows = (bets || []).filter((b) => b.is_draftkings && b.bet_kind === 'game_line' && SETTLED.includes(b.result));
+    return BET_TYPES.map((t) => {
+      const mine = rows.filter((b) => b.market === t.market);
+      const total = tally(); mine.forEach((b) => addBet(total, b, bankroll));
+      const extra = [...new Set(mine.map((b) => b.league))].filter((l) => !t.leagues.includes(l)).sort();
+      const leagues = [];
+      for (const lg of [...t.leagues, ...extra]) {
+        const lb = mine.filter((b) => b.league === lg);
+        if (!lb.length && t.optional.includes(lg)) continue;
+        const a = tally(); lb.forEach((b) => addBet(a, b, bankroll));
+        const row = { league: lg, a: done(a) };
+        if (t.favDog) {
+          const fav = tally(), dog = tally();
+          for (const b of lb) {
+            if (nul(b.price)) continue;
+            const p = Number(b.price);
+            if (p < 0) addBet(fav, b, bankroll); else if (p >= 100) addBet(dog, b, bankroll);
+          }
+          row.subs = [{ name: 'Favorites', a: done(fav) }, { name: 'Underdogs', a: done(dog) }];
+        }
+        leagues.push(row);
+      }
+      return { market: t.market, name: t.name, total: done(total), leagues };
+    });
+  }
   const totalOf = (results, scope) => agg(results.filter((r) => r.scope === scope && r.league !== 'all'));
   // ---- Injury figures (#96 wording, #97 per player). Built only from the stored prediction inputs, so they follow
   // whatever values the model stored. One player's effect on the HOME margin = b x weight x usual_min x value,
@@ -204,5 +248,5 @@ var ColaLogic = (function () {
     if (h || a) return 'No forecast: ' + ((h ? g.home_name : g.away_name) || (h ? 'home team' : 'away team')) + ' has no rating' + d1;
     return 'No forecast: next model run has not priced this game yet';
   }
-  return { noForecastReason, MODEL_INFO, CURRENT_MODEL, tileVisible, modelTile, nflVenueInfo, nflWeatherLines, nflInjuryLines, nflStarterLines, withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, awaiting, agg, totalOf, byVersion, MIN_GRADED, GRACE_MIN };
+  return { noForecastReason, MODEL_INFO, CURRENT_MODEL, tileVisible, modelTile, nflVenueInfo, nflWeatherLines, nflInjuryLines, nflStarterLines, withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, awaiting, agg, totalOf, byVersion, byBetType, MIN_GRADED, GRACE_MIN };
 })();

@@ -2,7 +2,6 @@
 // Cola-Picks phone app. Read-only: SELECT on five views, signed-in user only. All data rendered via textContent.
 const SUPABASE_URL = 'https://rmxzzpovhfflhmgnlehx.supabase.co';
 const ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJteHp6cG92aGZmbGhtZ25sZWh4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwNzMyMDYsImV4cCI6MjExMTY0OTIwNn0.MNczKO_D1DDeViKn4WSeZyiznLDZRBRBtIu2sqVGodg'; // public anon key (role anon), safe to ship
-const GATE_N = 1000;
 const BANKROLL_USD = 10000; // paper bankroll; 1 unit = 1% = $100
 const UNIT_USD = BANKROLL_USD / 100;
 const sb = window.supabase.createClient(SUPABASE_URL, ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
@@ -608,71 +607,82 @@ function byLeague(scope) {
   return Object.keys(m).sort().map((lg) => [lg, agg(m[lg])]);
 }
 const totalOf = (scope) => ColaLogic.totalOf(state.results, scope);
-function gateBar(n) {
-  const bar = el('div', 'bar'); const f = el('div'); f.style.width = Math.min(100, (n / GATE_N) * 100) + '%'; bar.appendChild(f); return bar;
-}
+// Settled count (win, loss, push) and record W-L, plus pushes as a third number only when there are any (#182).
+const recordText = (a) => a.wins + '-' + a.losses + (a.pushes ? '-' + a.pushes : '');
+const yieldText = (y) => (y === null || y === undefined ? '-' : (y > 0 ? '+' : '') + fmtNum(y * 100, 1) + '%');
+const statLine = (a) => a.settled + ' bet' + (a.settled === 1 ? '' : 's') + ' · ' + recordText(a) + ' · ' + usd(a.stakedUsd) + ' staked';
+// League row from the app_results totals: Profit and Yield, then bets, record, staked (#182: no closing-line line).
 function leagueRow(lg, a) {
   const row = el('div', 'lrow');
-  const r1 = el('div', 'r1');
-  r1.append(el('span', '', lg.toUpperCase()), el('span', sign(a.staked), usdSigned(a.staked * UNIT_USD)), el('span', '', a.wins + '-' + a.losses + '-' + a.pushes), el('span', '', 'n ' + a.n));
+  const r1 = el('div', 'r1 r3');
+  r1.append(el('span', '', lg.toUpperCase()), el('span', sign(a.profitUsd), usdSigned(a.profitUsd)), el('span', sign(a.yield || 0), yieldText(a.yield)));
   row.appendChild(r1);
-  const gt = el('div', 'r2', 'n ' + a.n + ' / ' + GATE_N.toLocaleString('en-US') + ' toward the gate · pending ' + a.pending);
-  row.appendChild(gt);
-  const bar = gateBar(a.n); bar.style.marginTop = '6px'; row.appendChild(bar);
-  if (a.staked < 0 && a.n > 0) row.appendChild(el('div', 'loser', 'The model is losing.'));
-  row.appendChild(el('div', 'r2', 'Beat the closing line ' + (a.clv === null ? '-' : fmtSigned(a.clv, 4))));
+  const pushes = Math.max(0, a.settled - a.wins - a.losses); // view pushes also count voids; settled excludes them
+  row.appendChild(el('div', 'r2', statLine(Object.assign({}, a, { pushes })) + (a.pending ? ' · ' + a.pending + ' pending' : '')));
   return row;
 }
-function tableHead() {
-  const row = el('div', 'lrow hd'); const r1 = el('div', 'r1');
-  r1.append(el('span', '', 'League'), el('span', '', 'Profit'), el('span', '', 'W-L-P'), el('span', '', 'Bets'));
+function tableHead(first) {
+  const row = el('div', 'lrow hd'); const r1 = el('div', 'r1 r3');
+  r1.append(el('span', '', first), el('span', '', 'Profit'), el('span', '', 'Yield'));
   row.appendChild(r1); return row;
 }
+// Thin bar toward MIN_GRADED settled bets, the point where a result can be judged.
+function judgeBar(n, lead) {
+  const bar = el('div', 'tbar' + (lead ? ' lead' : '')); const f = el('div');
+  f.style.width = Math.min(100, (n / ColaLogic.MIN_GRADED) * 100) + '%'; bar.appendChild(f); return bar;
+}
+// One row of the By bet type section. level 0 = group total, 1 = league, 2 = favorites/underdogs.
+function typeRow(name, a, level, emptyText) {
+  const mute = level > 0 && a.tooFew; // group totals keep their colours, as in the approved mockup
+  const d = el('div', 'trow l' + level + (mute ? ' dim' : ''));
+  const r1 = el('div', 'r1 r3');
+  const none = !a.settled;
+  r1.append(el('span', '', name), el('span', none || mute ? '' : sign(a.profitUsd), none ? '-' : usdSigned(a.profitUsd)), el('span', none || mute ? '' : sign(a.yield || 0), none ? '-' : yieldText(a.yield)));
+  d.append(r1, el('div', 'r2', none ? emptyText : statLine(a)), judgeBar(a.settled, level === 0));
+  return d;
+}
+function betTypePanel() {
+  const p = el('section', 'panel');
+  p.appendChild(el('h2', '', 'By bet type'));
+  p.appendChild(el('div', 'small', 'Each bar fills toward ' + ColaLogic.MIN_GRADED + ' settled bets, the point where a result can be judged.'));
+  const th = tableHead('Bet type'); th.classList.add('tpad'); p.appendChild(th);
+  for (const g of ColaLogic.byBetType(state.bets, BANKROLL_USD)) {
+    const box = el('div', 'tgroup');
+    box.appendChild(typeRow(g.name, g.total, 0, 'No bets yet'));
+    for (const lg of g.leagues) {
+      const lw = el('div', 'tleague');
+      lw.appendChild(typeRow(lg.league.toUpperCase(), lg.a, 1, 'No bets yet'));
+      if (lg.subs && lg.a.settled) lg.subs.forEach((sb) => lw.appendChild(typeRow(sb.name, sb.a, 2, 'No bets yet')));
+      box.appendChild(lw);
+    }
+    p.appendChild(box);
+  }
+  return p;
+}
 
+// Results (#182): four all-time tiles, By league, By bet type, Calibration. No league buttons, money gate or model versions here.
 function renderResults(s) {
   const sc = el('div', 'sub', 'DraftKings paper bets, $' + BANKROLL_USD.toLocaleString('en-US') + ' bankroll'); sc.style.cssText = 'padding:0 20px 8px';
   s.appendChild(sc);
-  s.appendChild(leagueChips());
   const st = el('div', 'stack');
-  const dk = totalOf('draftkings');
-  const gate = el('section', 'panel');
-  const gh = el('div'); gh.style.cssText = 'display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px';
-  const t = el('h2', '', 'Money gate'); t.style.margin = '0';
-  gh.append(t, el('span', 'sub', 'n ' + dk.n + ' / ' + GATE_N.toLocaleString('en-US') + ' toward the gate'));
-  gate.append(gh, gateBar(dk.n));
-  const gn = el('div', 'small', 'Real stakes start after 1,000 paper bets that beat the closing line.'); gn.style.marginTop = '10px';
-  gate.appendChild(gn);
-  if (dk.staked < 0 && dk.n > 0) gate.appendChild(el('div', 'loser', 'The model is losing.'));
-  st.appendChild(gate);
+  const tl = totalOf('draftkings');
   const tiles = el('section', 'tiles'); tiles.style.padding = '0';
   const tile = (k, v, cls) => { const d = el('div', 'tile'); d.appendChild(el('div', 'small', k)); const b = el('div', 'big ' + (cls || '')); if (v === null) b.appendChild(el('span', 'na', NA)); else b.textContent = v; d.appendChild(b); return d; };
-  // Four tiles (#177) for the selected league ('All' = all-time total); same settled bets behind profit, count and total staked.
-  const tl = state.league === 'all' ? dk : (byLeague('draftkings').find(([k]) => k === state.league) || [0, agg([])])[1];
-  tiles.append(tile('Profit', usdSigned(tl.profitUsd), sign(tl.profitUsd)), tile('Number of bets', String(tl.settled)), tile('Yield', tl.yield === null ? '-' : (tl.yield > 0 ? '+' : '') + fmtNum(tl.yield * 100, 1) + '%', sign(tl.yield || 0)), tile('Total staked', usd(tl.stakedUsd)));
+  // Four tiles (#177): always the all-time total across all leagues; same settled bets behind profit, count and total staked.
+  tiles.append(tile('Profit', usdSigned(tl.profitUsd), sign(tl.profitUsd)), tile('Number of bets', String(tl.settled)), tile('Yield', yieldText(tl.yield), sign(tl.yield || 0)), tile('Total staked', usd(tl.stakedUsd)));
   st.appendChild(tiles);
   const lg = el('section', 'panel');
-  lg.appendChild(el('h2', '', 'By league (DraftKings)'));
-  lg.appendChild(tableHead());
+  lg.appendChild(el('h2', '', 'By league'));
+  lg.appendChild(tableHead('League'));
   const rows = byLeague('draftkings');
   if (!rows.length) lg.appendChild(el('p', 'empty', 'No results yet.'));
   rows.forEach(([k, a]) => lg.appendChild(leagueRow(k, a)));
   for (const [name, txt] of [['wnba', 'off-season'], ['nfl', 'planned']]) {
     if (rows.some(([k]) => k === name)) continue;
-    const d = el('div', 'lrow dim'); const o = el('div', 'r1'); o.append(el('span', '', name.toUpperCase()), el('span', '', txt), el('span'), el('span')); d.appendChild(o); lg.appendChild(d);
+    const d = el('div', 'lrow dim'); const o = el('div', 'r1 r3'); o.append(el('span', '', name.toUpperCase()), el('span', '', txt), el('span')); d.appendChild(o); lg.appendChild(d);
   }
   st.appendChild(lg);
-  const vs = el('section', 'panel');
-  vs.appendChild(el('h2', '', 'By model version (W-L-P)'));
-  const vers = ColaLogic.byVersion(state.bets);
-  if (!vers.length) vs.appendChild(el('p', 'empty', 'No graded bets yet.'));
-  for (const v of vers) {
-    const d = el('div', 'lrow' + (v.tooFew ? ' dim' : '')); const o = el('div', 'r1');
-    o.append(el('span', '', v.name), el('span', v.tooFew ? '' : sign(v.units), usdSigned(v.units * UNIT_USD) + ' (' + (v.units > 0 ? '+' : '') + v.units.toFixed(1) + ' units)'), el('span', '', v.wins + '-' + v.losses + '-' + v.pushes), el('span', '', v.n + ' bets'));
-    d.appendChild(o);
-    if (v.tooFew) d.appendChild(el('div', 'r2', 'Too few bets to judge (' + v.n + ' of ' + ColaLogic.MIN_GRADED + ')'));
-    vs.appendChild(d);
-  }
-  st.appendChild(vs);
+  st.appendChild(betTypePanel());
   const cal = el('section', 'panel'); cal.appendChild(el('h2', '', 'Calibration')); cal.appendChild(el('div', 'na', 'Calibration buckets: ' + NA));
   st.appendChild(cal);
   s.appendChild(st);

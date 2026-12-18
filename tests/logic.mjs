@@ -133,7 +133,10 @@ t('byVersion counts wins, losses and pushes per version', () => {
   const r = L.byVersion([vb('A', 'win', 1), vb('A', 'win', 1), vb('A', 'loss', -1), vb('A', 'push', 0), vb('B', 'push', 0), vb('B', 'win', 1, false)]);
   assert.equal(JSON.stringify(r.map((x) => [x.name, x.wins, x.losses, x.pushes])), JSON.stringify([['A', 2, 1, 1], ['B', 0, 0, 1]]));
 });
-t('app: model version row shows W-L-P', () => assert.ok(/v\.wins \+ '-' \+ v\.losses \+ '-' \+ v\.pushes/.test(app)));
+t('#182 Results has no model version section, money gate or league buttons', () => {
+  const r = /function renderResults[\s\S]*?\r?\n}\r?\n/.exec(app)[0];
+  assert.ok(!/byVersion|Money gate|leagueChips|Beat the closing line/.test(r));
+});
 t('byVersion: under 100 graded bets is tooFew, 100 is not', () => {
   const r = L.byVersion([...many('Few', 99, 1), ...many('Enough', 100, 1)]);
   assert.equal(r.find((x) => x.name === 'Few').tooFew, true);
@@ -144,7 +147,7 @@ t('byVersion: null name grouped as not recorded; order is alphabetical, not by r
   assert.equal(r.map((x) => x.name).join('|'), 'M|Version not recorded|Z');
 });
 t('app: Model line and too-few label present', () => {
-  assert.ok(/kv\('Model', b\.pricing_version_name\)/.test(app) && /Too few bets to judge/.test(app));
+  assert.ok(/kv\('Model', b\.pricing_version_name\)/.test(app));
 });
 t('nfl starter lines: names, pct, net', () => {
   const inp = { availability_status: 'ok', adjustment: -1.56, players: [{ side: 'home', status: 'Questionable', p_miss: 0.39, points: 1.56, name: 'Joe Doe' }, { side: 'away', status: 'Active', p_miss: 0, points: 0 }] };
@@ -222,7 +225,7 @@ t('tile: text keyed by version; unknown version shows name only', () => {
 });
 t('app: tile is built by leagueChips so every tab shows it', () => {
   assert.match(app, /const mt = modelTile\(\)/);
-  assert.equal((app.match(/s\.appendChild\(leagueChips\(\)\)/g) || []).length, 4);
+  assert.equal((app.match(/s\.appendChild\(leagueChips\(\)\)/g) || []).length, 3);   // Today, Games, Settled (#182: not Results)
   assert.equal((app.match(/classList\.add\('solo'\)/g) || []).length, 1);   // Alerts has no chips: tile stands alone
   assert.ok(!/function renderResults[\s\S]*?\r?\n}\r?\n/.exec(app)[0].includes('modelTile'));   // Results shows no model tile (issue 162)
 });
@@ -231,5 +234,34 @@ t('no-forecast reason', () => {
   assert.equal(L.noForecastReason({ league: 'ncaab', home_name: 'Texas College', away_name: 'Bluefield', home_net_rtg: null, away_net_rtg: null }), 'No forecast: Texas College and Bluefield have no rating (not Division I teams)');
   assert.equal(L.noForecastReason({ league: 'nba', home_name: 'A', away_name: 'B', home_net_rtg: null, away_net_rtg: 1 }), 'No forecast: A has no rating');
   assert.equal(L.noForecastReason({ league: 'nba', home_name: 'A', away_name: 'B', home_net_rtg: 2, away_net_rtg: 1 }), 'No forecast: next model run has not priced this game yet');
+});
+// #182 By bet type
+const gb = (league, market, result, units, price = -110, o = {}) => ({ is_draftkings: true, bet_kind: 'game_line', league, market, result, staked_units: units, stake_frac: 0.01, price, ...o });
+t('#182 byBetType: settled DK game lines only, grouped by market and league', () => {
+  const r = L.byBetType([gb('ncaab', 'spread', 'win', 0.91), gb('nba', 'spread', 'loss', -1), gb('nba', 'spread', 'push', 0), gb('nba', 'spread', 'void', 0), gb('nba', 'spread', null, 0),
+    gb('nba', 'spread', 'win', 1, -110, { is_draftkings: false }), gb('nba', 'spread', 'win', 1, -110, { bet_kind: 'prop' })], 10000);
+  const sp = r.find((g) => g.market === 'spread');
+  assert.equal(JSON.stringify([sp.total.settled, sp.total.wins, sp.total.losses, sp.total.pushes]), JSON.stringify([3, 1, 1, 1]));
+  assert.equal(Math.round(sp.total.profitUsd), -9); assert.equal(sp.total.stakedUsd, 300);
+  assert.equal(JSON.stringify(sp.leagues.map((x) => [x.league, x.a.settled])), JSON.stringify([['nba', 2], ['ncaab', 1], ['nfl', 0]]));
+  assert.equal(sp.total.tooFew, true);
+});
+t('#182 byBetType: moneyline favorites below 0, underdogs +100 or more', () => {
+  const r = L.byBetType([gb('nba', 'moneyline', 'win', 0.85, -118), gb('nba', 'moneyline', 'win', 1.2, 120), gb('nba', 'moneyline', 'loss', -1, 100), gb('nba', 'moneyline', 'win', 1, null)], 10000);
+  const nba = r.find((g) => g.market === 'moneyline').leagues.find((x) => x.league === 'nba');
+  assert.equal(nba.a.settled, 4);
+  assert.equal(JSON.stringify(nba.subs.map((x) => [x.name, x.a.settled, x.a.wins])), JSON.stringify([['Favorites', 1, 1], ['Underdogs', 2, 1]]));
+});
+t('#182 byBetType: over/under lists NCAAB only when it has bets; yield = profit / staked', () => {
+  let ou = L.byBetType([gb('nfl', 'total', 'win', 0.926)], 10000).find((g) => g.market === 'total');
+  assert.equal(JSON.stringify(ou.leagues.map((x) => x.league)), JSON.stringify(['nfl', 'nba']));
+  assert.equal(ou.total.yield.toFixed(3), '0.926');
+  ou = L.byBetType([gb('ncaab', 'total', 'loss', -1)], 10000).find((g) => g.market === 'total');
+  assert.equal(JSON.stringify(ou.leagues.map((x) => x.league)), JSON.stringify(['nfl', 'nba', 'ncaab']));
+  assert.equal(L.byBetType([], 10000).find((g) => g.market === 'total').total.yield, null);
+});
+t('#182 byBetType: 100 settled bets is judgeable', () => {
+  const r = L.byBetType(Array.from({ length: 100 }, () => gb('nba', 'spread', 'win', 1)), 10000);
+  assert.equal(r[0].total.tooFew, false);
 });
 console.log(`PASS ${n} checks`);
