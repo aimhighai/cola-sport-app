@@ -154,3 +154,6 @@ button{font:inherit;color:var(--fg);cursor:pointer}
 .tbar>div{height:100%;background:#6B7280}
 .tbar.lead>div{background:var(--acc)}
 .lrow.hd.tpad{padding:10px 12px 0}
+.sumrow.five{grid-template-columns:repeat(5,minmax(0,1fr));padding:12px 10px;gap:4px;text-align:center}
+.sumrow.five>div{align-items:center}
+.sumrow.five .big{font-size:20px}
