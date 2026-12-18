@@ -29,13 +29,16 @@ var ColaLogic = (function () {
   // Results totals from app_results rows of one scope: sum of the per-league rows only (the roll-up rows with
   // league 'all' repeat the same bets once per bet_kind and once overall, so adding them would double count).
   function agg(rows) {
-    const a = { n: 0, wins: 0, losses: 0, pushes: 0, pending: 0, flat: 0, staked: 0, clvW: 0, clvN: 0 };
+    const a = { n: 0, wins: 0, losses: 0, pushes: 0, pending: 0, flat: 0, staked: 0, clvW: 0, clvN: 0, settled: 0, profitUsd: 0, stakedUsd: 0 };
     for (const r of rows) {
       a.n += Number(r.n); a.wins += Number(r.wins); a.losses += Number(r.losses); a.pushes += Number(r.pushes); a.pending += Number(r.pending);
       a.flat += Number(r.flat_units || 0); a.staked += Number(r.staked_units || 0);
+      // Tiles (#177): settled = win, loss, push (void excluded, PO Dec 17); profit and total staked come from the same settled rows in the view.
+      a.settled += Number(r.bets_settled || 0); a.profitUsd += Number(r.profit_usd || 0); a.stakedUsd += Number(r.total_staked_usd || 0);
       if (!nul(r.avg_clv)) { a.clvW += Number(r.avg_clv) * Number(r.n); a.clvN += Number(r.n); }
     }
     a.clv = a.clvN ? a.clvW / a.clvN : null;
+    a.yield = a.stakedUsd > 0 ? a.profitUsd / a.stakedUsd : null;
     return a;
   }
   // Results by model version (PO Dec 13, board rule): graded DraftKings bets grouped by pricing_version_name.
