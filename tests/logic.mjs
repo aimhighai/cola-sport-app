@@ -265,9 +265,9 @@ t('#182 byBetType: 100 settled bets is judgeable', () => {
   const r = L.byBetType(Array.from({ length: 100 }, () => gb('nba', 'spread', 'win', 1)), 10000);
   assert.equal(r[0].total.tooFew, false);
 });
-t('app: Today tile is Games, Bets, Open, Win, Loss; no data status in it (PO Dec 18)', () => {
+t('app: Today tile is Games, Bets, Open, Won, Lost; no data status in it (PO Dec 18)', () => {
   const r = /function renderToday[\s\S]*?\r?\n}\r?\n/.exec(app)[0];
-  assert.match(r, /cell\('Games'[\s\S]*cell\('Bets'[\s\S]*cell\('Open'[\s\S]*cell\('Win'[\s\S]*cell\('Loss'/);
+  assert.match(r, /cell\('Games'[\s\S]*cell\('Bets'[\s\S]*cell\('Open'[\s\S]*cell\('Won'[\s\S]*cell\('Lost'/);
   assert.ok(!/Games today'|Bets flagged|dataStatus/.test(r));
 });
 t('app: league chips are All, then NFL (PO Dec 18)', () => assert.match(app, /for \(const lg of \['all', 'nfl'/));

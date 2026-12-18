@@ -312,13 +312,13 @@ function renderToday(s) {
   const todays = state.bets.filter((b) => inLeague(b) && ColaLogic.betDay(b) === 'today');
   const dkToday = todays.filter((b) => b.is_draftkings);
   const shown = todays.filter((b) => b.is_draftkings || nul(b.result));
-  // Today tile (PO Dec 18): Games, Bets, Open, Win, Loss. Bets = today's DraftKings bets; Open = not yet graded.
+  // Today tile (PO Dec 18): Games, Bets, Open, Won, Lost. Bets = today's DraftKings bets; Open = not yet graded.
   const sum = el('section', 'sumrow five');
   const cell = (k, v, cls) => { const d = el('div'); d.append(el('span', 'small', k)); if (v === null) d.appendChild(el('span', 'na', 'n/a')); else d.appendChild(el('span', 'big ' + (cls || ''), v)); return d; };
   let games = null;
   if (Array.isArray(state.games)) games = state.games.filter((g) => state.league === 'all' || g.league === state.league).reduce((a, g) => a + Number(g.games_today || 0), 0);
   sum.append(cell('Games', games), cell('Bets', dkToday.length, 'acctxt'), cell('Open', dkToday.filter((b) => nul(b.result)).length),
-    cell('Win', dkToday.filter((b) => b.result === 'win').length, 'pos'), cell('Loss', dkToday.filter((b) => b.result === 'loss').length, 'neg'));
+    cell('Won', dkToday.filter((b) => b.result === 'win').length, 'pos'), cell('Lost', dkToday.filter((b) => b.result === 'loss').length, 'neg'));
   s.appendChild(sum);
   const dh = el('div', 'sechead'); dh.appendChild(el('h2', '', 'Data status')); s.appendChild(dh);
   s.appendChild(banners(true));
