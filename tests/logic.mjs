@@ -50,6 +50,14 @@ t('DraftKings total = 17 bets, 9-8, +1.60 units = +$160 (no double count, other 
   assert.equal(Math.round(a.staked * 100) / 100, 1.6); assert.equal(Math.round(a.staked * 100), 160);
 });
 
+t('#177 tiles: settled count, profit USD, total staked USD and yield sum per-league rows from the same bets', () => {
+  const r = (lg, n, p, st) => ({ league: lg, bet_kind: 'game_line', scope: 'draftkings', n: 4, wins: 2, losses: 1, pushes: 1, pending: 0, staked_units: 0, bets_settled: n, profit_usd: p, total_staked_usd: st });
+  const a = L.totalOf([r('nba', 3, 50, 500), r('ncaab', 2, -10, 250), { ...r('all', 5, 40, 750), league: 'all' }], 'draftkings');
+  assert.equal(a.settled, 5); assert.equal(a.profitUsd, 40); assert.equal(a.stakedUsd, 750);
+  assert.equal(Math.round(a.yield * 10000), 533);
+  assert.equal(L.agg([]).yield, null);
+});
+
 // #97 per-player injury effect, #96 team-named count. Knicks at Heat (Heat home), b 0.78.
 const inj = { b: 0.78, adjustment: -0.5, availability_status: 'ok', top_missing: [1, 3, 2],
   players: [
@@ -214,7 +222,7 @@ t('tile: text keyed by version; unknown version shows name only', () => {
 });
 t('app: tile is built by leagueChips so every tab shows it', () => {
   assert.match(app, /const mt = modelTile\(\)/);
-  assert.equal((app.match(/s\.appendChild\(leagueChips\(\)\)/g) || []).length, 3);
+  assert.equal((app.match(/s\.appendChild\(leagueChips\(\)\)/g) || []).length, 4);
   assert.equal((app.match(/classList\.add\('solo'\)/g) || []).length, 1);   // Alerts has no chips: tile stands alone
   assert.ok(!/function renderResults[\s\S]*?\r?\n}\r?\n/.exec(app)[0].includes('modelTile'));   // Results shows no model tile (issue 162)
 });

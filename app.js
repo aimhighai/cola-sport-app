@@ -632,6 +632,7 @@ function tableHead() {
 function renderResults(s) {
   const sc = el('div', 'sub', 'DraftKings paper bets, $' + BANKROLL_USD.toLocaleString('en-US') + ' bankroll'); sc.style.cssText = 'padding:0 20px 8px';
   s.appendChild(sc);
+  s.appendChild(leagueChips());
   const st = el('div', 'stack');
   const dk = totalOf('draftkings');
   const gate = el('section', 'panel');
@@ -645,9 +646,10 @@ function renderResults(s) {
   st.appendChild(gate);
   const tiles = el('section', 'tiles'); tiles.style.padding = '0';
   const tile = (k, v, cls) => { const d = el('div', 'tile'); d.appendChild(el('div', 'small', k)); const b = el('div', 'big ' + (cls || '')); if (v === null) b.appendChild(el('span', 'na', NA)); else b.textContent = v; d.appendChild(b); return d; };
-  tiles.append(tile('Profit', usdSigned(dk.staked * UNIT_USD), sign(dk.staked)), tile('Beat the closing line', dk.clv === null ? '-' : fmtSigned(dk.clv, 4), 'blue'), tile('Paper ROI', null));
+  // Four tiles (#177) for the selected league ('All' = all-time total); same settled bets behind profit, count and total staked.
+  const tl = state.league === 'all' ? dk : (byLeague('draftkings').find(([k]) => k === state.league) || [0, agg([])])[1];
+  tiles.append(tile('Profit', usdSigned(tl.profitUsd), sign(tl.profitUsd)), tile('Number of bets', String(tl.settled)), tile('Yield', tl.yield === null ? '-' : (tl.yield > 0 ? '+' : '') + fmtNum(tl.yield * 100, 1) + '%', sign(tl.yield || 0)), tile('Total staked', usd(tl.stakedUsd)));
   st.appendChild(tiles);
-  st.appendChild(el('div', 'small', CLV_NOTE));
   const lg = el('section', 'panel');
   lg.appendChild(el('h2', '', 'By league (DraftKings)'));
   lg.appendChild(tableHead());
