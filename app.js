@@ -669,7 +669,7 @@ function renderResults(s) {
   const tiles = el('section', 'tiles'); tiles.style.padding = '0';
   const tile = (k, v, cls) => { const d = el('div', 'tile'); d.appendChild(el('div', 'small', k)); const b = el('div', 'big ' + (cls || '')); if (v === null) b.appendChild(el('span', 'na', NA)); else b.textContent = v; d.appendChild(b); return d; };
   // Four tiles (#177): always the all-time total across all leagues; same settled bets behind profit, count and total staked.
-  tiles.append(tile('Profit', usdSigned(tl.profitUsd), sign(tl.profitUsd)), tile('Number of bets', String(tl.settled)), tile('Yield', yieldText(tl.yield), sign(tl.yield || 0)), tile('Total staked', usd(tl.stakedUsd)));
+  tiles.append(tile('Profit', usdSigned(tl.profitUsd), sign(tl.profitUsd)), tile('Bets', String(tl.settled)), tile('Yield', yieldText(tl.yield), sign(tl.yield || 0)), tile('Total staked', usd(tl.stakedUsd)));
   st.appendChild(tiles);
   const lg = el('section', 'panel');
   lg.appendChild(el('h2', '', 'By league'));
