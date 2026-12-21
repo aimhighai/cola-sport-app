@@ -39,6 +39,7 @@ button{font:inherit;color:var(--fg);cursor:pointer}
 .card.bet{border-color:var(--acc)}
 .card .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
 .card .name{font-size:15px;font-weight:600;margin-bottom:10px}
+.card .name .tm{display:inline-block;vertical-align:top}.card .name .rec{display:block;font-weight:400}
 .badge{font-size:11.5px;font-weight:700;color:var(--bg);background:var(--acc);padding:3px 8px;border-radius:6px}
 .badge.out{background:transparent;color:var(--mut);border:1px solid #3A3F49;font-weight:600;padding:2px 8px}
 .gv.lines{white-space:pre-line}

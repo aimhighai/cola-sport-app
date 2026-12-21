@@ -248,5 +248,7 @@ var ColaLogic = (function () {
     if (h || a) return 'No forecast: ' + ((h ? g.home_name : g.away_name) || (h ? 'home team' : 'away team')) + ' has no rating' + d1;
     return 'No forecast: next model run has not priced this game yet';
   }
-  return { noForecastReason, MODEL_INFO, CURRENT_MODEL, tileVisible, modelTile, nflVenueInfo, nflWeatherLines, nflInjuryLines, nflStarterLines, withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, awaiting, agg, totalOf, byVersion, byBetType, MIN_GRADED, GRACE_MIN };
+  // Team record text ("10-3", "9-4-1") from app_games/app_bets home_record/away_record; '' when missing, NULL or blank.
+  function recordText(v) { return (typeof v === 'string' && v.trim()) ? v.trim() : ''; }
+  return { recordText, noForecastReason, MODEL_INFO, CURRENT_MODEL, tileVisible, modelTile, nflVenueInfo, nflWeatherLines, nflInjuryLines, nflStarterLines, withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, awaiting, agg, totalOf, byVersion, byBetType, MIN_GRADED, GRACE_MIN };
 })();

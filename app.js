@@ -86,6 +86,15 @@ function pickText(b) {
   return (team || '?') + (hasLine ? ' ' + fmtLine(b.line) : ' ML');
 }
 const matchup = (b) => (b.away_name || '?') + ' @ ' + (b.home_name || '?');
+// Matchup line with each team's record (small, muted) under its name. No records: plain text, as before.
+function matchupEl(b, cls) {
+  const d = el('div', cls);
+  const ar = ColaLogic.recordText(b.away_record), hr = ColaLogic.recordText(b.home_record);
+  if (!ar && !hr) { d.textContent = matchup(b); return d; }
+  const side = (name, rec) => { const s = el('span', 'tm'); s.appendChild(document.createTextNode(name || '?')); if (rec) s.appendChild(el('span', 'rec small', rec)); return s; };
+  d.append(side(b.away_name, ar), document.createTextNode(' @ '), side(b.home_name, hr));
+  return d;
+}
 
 const ICONS = {
   today: ['M3 4h18v17H3z', 'M3 9h18M8 2v4M16 2v4'],
@@ -232,7 +241,7 @@ function betCard(b) {
   else badge = b.is_draftkings ? el('span', 'badge', 'BET') : el('span', 'badge out', 'NOT YOUR PRICE');
   top.appendChild(badge);
   c.appendChild(top);
-  c.appendChild(el('div', 'name', matchup(b)));
+  c.appendChild(matchupEl(b, 'name'));
   const g = el('div', 'grid3');
   const f = modelText(b);
   g.append(mk3('Market', marketText(b) + (b.is_draftkings ? '' : ' ' + b.book)), mk3('Predicted', f === null ? '-' : f), mk3('Stake', stakeUsd(b)));
@@ -540,7 +549,7 @@ function gameTile(g) {
   const top = el('div', 'top');
   top.append(el('span', 'small', String(g.league || '').toUpperCase() + ' · ' + fmtTime(g.tip_utc)), el('span', 'small', gameStatus(g)));
   c.appendChild(top);
-  c.appendChild(el('div', 'name', (g.away_name || '?') + ' @ ' + (g.home_name || '?')));
+  c.appendChild(matchupEl(g, 'name'));
   const key = String(g.game_id ?? (g.league + '|' + g.away_name + '|' + g.home_name + '|' + g.tip_utc));
   const body = el('div', 'gbody');
   body.append(...whyBetBlocks(g), ...nflInfoBlocks(g));
