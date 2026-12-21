@@ -272,4 +272,7 @@ t('app: Today tile is Games, Bets, Open, Won, Lost; no data status in it (PO Dec
 });
 t('app: league chips are All, then NFL (PO Dec 18)', () => assert.match(app, /for \(const lg of \['all', 'nfl'/));
 t('app: no 1% wording', () => assert.ok(!/(^|[^0-9.])1 ?%/m.test(app)));
+t('record: present', () => { assert.equal(L.recordText('10-3'), '10-3'); assert.equal(L.recordText('9-4-1'), '9-4-1'); });
+t('record: NULL, missing, blank show nothing', () => { assert.equal(L.recordText(null), ''); assert.equal(L.recordText(undefined), ''); assert.equal(L.recordText('  '), ''); assert.equal(L.recordText({}.home_record), ''); });
+t('app: both tiles use matchupEl', () => assert.equal((app.match(/matchupEl\(/g) || []).length, 3));
 console.log(`PASS ${n} checks`);
