@@ -158,3 +158,7 @@ button{font:inherit;color:var(--fg);cursor:pointer}
 .sumrow.five{grid-template-columns:repeat(5,minmax(0,1fr));padding:12px 10px;gap:4px;text-align:center}
 .sumrow.five>div{align-items:center}
 .sumrow.five .big{font-size:20px}
+.loading{padding:40vh 20px 0;text-align:center}
+.loaderr{margin:16px 20px 12px;padding:14px 16px;border-radius:14px;background:var(--card);border:1px solid var(--bad)}
+.loaderr .err{margin:0 0 10px;overflow-wrap:anywhere}
+.retry{min-height:44px;padding:0 20px;border-radius:12px;border:0;background:var(--acc);color:var(--bg);font-weight:700}

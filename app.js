@@ -4,7 +4,17 @@ const SUPABASE_URL = 'https://rmxzzpovhfflhmgnlehx.supabase.co';
 const ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJteHp6cG92aGZmbGhtZ25sZWh4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwNzMyMDYsImV4cCI6MjExMTY0OTIwNn0.MNczKO_D1DDeViKn4WSeZyiznLDZRBRBtIu2sqVGodg'; // public anon key (role anon), safe to ship
 const BANKROLL_USD = 10000; // paper bankroll; every bet is $100 (PO Dec 18)
 const UNIT_USD = BANKROLL_USD / 100;
-const sb = window.supabase.createClient(SUPABASE_URL, ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
+// Every request (data and sign-in) is cut off after REQ_TIMEOUT_MS. The browser has no limit of its own, so one stalled
+// request on a weak mobile link used to leave the screen empty for good. The timer also covers reading the body.
+const REQ_TIMEOUT_MS = 30000;
+function timedFetch(input, init) {
+  const ac = new AbortController();
+  const id = setTimeout(() => { const e = new Error('no answer in ' + REQ_TIMEOUT_MS / 1000 + ' seconds'); e.name = 'Slow connection'; ac.abort(e); }, REQ_TIMEOUT_MS);
+  const outer = init && init.signal;
+  if (outer) { if (outer.aborted) ac.abort(outer.reason); else outer.addEventListener('abort', () => ac.abort(outer.reason), { once: true }); }
+  return fetch(input, Object.assign({}, init, { signal: ac.signal })).catch((e) => { clearTimeout(id); throw e; });
+}
+const sb = window.supabase.createClient(SUPABASE_URL, ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true }, global: { fetch: timedFetch } });
 
 const $ = (id) => document.getElementById(id);
 function el(tag, cls, text) {
@@ -130,8 +140,8 @@ function kv(k, v, cls) {
 }
 function col(gap) { const d = el('div'); d.style.cssText = 'display:flex;flex-direction:column;gap:' + (gap || '2px'); return d; }
 
-let state = { tab: 'today', league: 'all', bets: [], lineNow: {}, injuries: {}, results: [], fresh: [], detail: null, games: null, gm: null, gq: '', reminders: [], remindersErr: false, remOpen: {}, gOpen: {} };
-let timer = null;
+let state = { tab: 'today', league: 'all', bets: [], lineNow: {}, injuries: {}, results: [], fresh: [], detail: null, games: null, gm: null, gq: '', reminders: [], remindersErr: false, remOpen: {}, gOpen: {}, loadedAt: null, loadErr: null, gamesLoading: true };
+let timer = null, refreshTimer = null, refreshing = null;
 // Portrait only: manifest "orientation" covers the installed app; the runtime lock covers the rest (Android Chrome
 // accepts it in standalone/fullscreen; a rejection in a plain tab is ignored).
 try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('portrait').catch(() => {}); } catch (e) { /* unsupported */ }
@@ -161,6 +171,10 @@ async function load() {
   }
   state.results = res.data;
   state.fresh = fresh.data;
+}
+
+// Games data: loaded after the first screen is drawn, so a slow games view never holds back the bets.
+async function loadGames() {
   // Games today: own try, a missing view (migration not applied) must not break the page.
   try {
     const gt = await sb.from('app_games_today').select('*');
@@ -173,6 +187,7 @@ async function load() {
     if (gm.error) throw new Error(gm.error.message);
     state.gm = gm.data;
   } catch (e) { state.gm = null; }
+  state.gamesLoading = false;
 }
 
 // PO decision reminders: loaded on their own, outside the Promise.all above, so a failure here never takes the app
@@ -571,7 +586,7 @@ function renderGames(s) {
   s.appendChild(st);
   const fill = () => {
     st.replaceChildren();
-    if (!Array.isArray(state.gm)) { st.appendChild(el('p', 'empty', 'Games not available yet')); return; }
+    if (!Array.isArray(state.gm)) { st.appendChild(el('p', 'empty', state.gamesLoading ? 'Loading games...' : 'Games not available yet')); return; }
     const q = state.gq.trim().toLowerCase();
     const list = state.gm.filter((g) => inLeague(g) && (!q || String(g.home_name || '').toLowerCase().includes(q) || String(g.away_name || '').toLowerCase().includes(q)))
       .sort((a, b) => new Date(a.tip_utc) - new Date(b.tip_utc));
@@ -958,6 +973,7 @@ function render() {
   else renderToday(s);
   const rb = state.detail === null && state.tab === 'settled' ? null : reminderBanners();   // no reminder banners on Settled
   if (rb) s.prepend(rb);
+  if (state.loadErr) s.prepend(errorBox('Could not refresh: ' + state.loadErr + '. Showing data from ' + clockTime(state.loadedAt) + '.', () => refresh()));
   window.scrollTo(0, 0);
   splashHide();
 }
@@ -966,9 +982,42 @@ function tick() {
   document.querySelectorAll('.cd').forEach((e) => { const b = e.dataset.bet && state.bets.find((x) => String(x.bet_id) === e.dataset.bet); if (b && e.textContent) e.textContent = gameStatus(b); });
 }
 
-async function refresh() {
-  try { await load(); await loadReminders(); render(); }
-  catch (e) { $('screen').replaceChildren(el('p', 'err pad', 'Could not load data: ' + e.message)); }
+// Message with a Retry button. Used in place of an empty screen, and above older data when a refresh fails.
+function errorBox(text, onRetry) {
+  const d = el('div', 'loaderr'); d.setAttribute('role', 'alert');
+  const b = el('button', 'retry', 'Retry'); b.type = 'button'; b.id = 'retry';
+  b.addEventListener('click', () => { b.disabled = true; b.textContent = 'Loading...'; onRetry(); });
+  d.append(el('p', 'err', text), b);
+  return d;
+}
+function showLoading() {
+  $('tabs').hidden = true;
+  $('screen').replaceChildren(el('p', 'empty loading', 'Loading data...'));
+}
+// Nothing loaded yet: Retry reloads the page (files come from the service worker cache), which also resets a stuck sign-in.
+function showLoadError(msg) {
+  splashHide();
+  $('screen').replaceChildren(errorBox('Could not load data: ' + msg, () => location.reload()));
+}
+// Redraw after new data without moving the reader back to the top.
+function redraw() { const y = window.scrollY; render(); window.scrollTo(0, y); }
+
+// One refresh at a time. Bets are drawn first; games and reminders follow. A failed refresh keeps the data already shown.
+function refresh() {
+  if (!refreshing) refreshing = doRefresh().catch((e) => showLoadError(e.message)).finally(() => { refreshing = null; });
+  return refreshing;
+}
+async function doRefresh() {
+  const first = state.loadedAt === null;
+  try { await load(); }
+  catch (e) {
+    if (first) { showLoadError(e.message); return; }
+    state.loadErr = e.message; redraw(); return;
+  }
+  state.loadedAt = Date.now(); state.loadErr = null;
+  if (first) render();
+  await Promise.all([loadGames(), loadReminders()]);
+  redraw();
 }
 
 function showLogin(msg) {
@@ -993,12 +1042,18 @@ function showLogin(msg) {
 }
 
 async function start() {
-  const { data } = await sb.auth.getSession();
-  if (!data.session) { showLogin(); return; }
+  showLoading();
+  // A stored session past its hour is renewed over the network here. No answer is a connection problem, not a sign-out.
+  let res, guard;
+  try {
+    res = await Promise.race([sb.auth.getSession(), new Promise((_, no) => { guard = setTimeout(() => no(new Error('sign-in check got no answer')), REQ_TIMEOUT_MS + 5000); })]);
+  } catch (e) { showLoadError(e.message); return; } finally { clearTimeout(guard); }
+  if (res.error && res.error.name === 'AuthRetryableFetchError') { showLoadError(res.error.message || 'no connection'); return; }
+  if (!res.data.session) { showLogin(); return; }
   await refresh();
-  clearInterval(timer);
+  clearInterval(timer); clearInterval(refreshTimer);
   timer = setInterval(tick, 30000);
-  setInterval(() => { if (!document.hidden && state.detail === null && !$('tabs').hidden) refresh(); }, 300000);
+  refreshTimer = setInterval(() => { if (!document.hidden && state.detail === null && !$('tabs').hidden) refresh(); }, 300000);
 }
 
 document.addEventListener('visibilitychange', () => { if (!document.hidden && $('tabs').hidden === false && state.detail === null) refresh(); });

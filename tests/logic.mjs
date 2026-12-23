@@ -275,4 +275,8 @@ t('app: no 1% wording', () => assert.ok(!/(^|[^0-9.])1 ?%/m.test(app)));
 t('record: present', () => { assert.equal(L.recordText('10-3'), '10-3'); assert.equal(L.recordText('9-4-1'), '9-4-1'); });
 t('record: NULL, missing, blank show nothing', () => { assert.equal(L.recordText(null), ''); assert.equal(L.recordText(undefined), ''); assert.equal(L.recordText('  '), ''); assert.equal(L.recordText({}.home_record), ''); });
 t('app: both tiles use matchupEl', () => assert.equal((app.match(/matchupEl\(/g) || []).length, 3));
+// Blank screen Dec 22: the app waited without limit for every request before drawing anything.
+t('app: every Supabase request has a time limit', () => { assert.match(app, /global: \{ fetch: timedFetch \}/); assert.match(app, /ac\.abort\(e\)/); });
+t('app: start draws a loading line before the first network wait', () => assert.match(app, /async function start\(\) \{\s*showLoading\(\);/));
+t('app: games load after the first draw, a failed refresh keeps the data', () => { assert.match(app, /if \(first\) render\(\);\s*await Promise\.all\(\[loadGames\(\), loadReminders\(\)\]\)/); assert.match(app, /state\.loadErr = e\.message; redraw\(\)/); });
 console.log(`PASS ${n} checks`);
