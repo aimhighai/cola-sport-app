@@ -152,19 +152,21 @@ var ColaLogic = (function () {
   }
   // Prefer the view's named players (app_bets.availability_players) over the id-only list inside inputs.
   const withNamedPlayers = (inp, viewPlayers) => (inp ? Object.assign({}, inp, { players: Array.isArray(viewPlayers) ? viewPlayers : inp.players }) : inp);
-  // NFL starter-out deduction: one line per starting QB with points > 0, then the net line. Names may be absent (app_games): fall back to Home QB / Away QB.
+  // NFL starter-out deduction: one line per QB who may miss the game (or who costs points), then the net line. "Expected to play" only when no QB may miss. Names may be absent (app_games): fall back to Home QB / Away QB.
   function nflStarterLines(inp, hn, an) {
     if (!inp || inp.availability_status !== 'ok') return null;
     const ps = Array.isArray(inp.players) ? inp.players : [];
     const out = [];
     for (const p of ps) {
-      if (!num(p.points) || Number(p.points) <= 0) continue;
+      const pts = num(p.points) ? Number(p.points) : 0;
+      if (pts <= 0 && !(num(p.p_miss) && Number(p.p_miss) > 0)) continue;
       const home = p.side === 'home';
       const nm = p.name || (home ? 'Home QB' : 'Away QB');
       const pm = num(p.p_miss) ? Math.round(Number(p.p_miss) * 100) + '% chance to miss' : 'chance to miss unknown';
-      out.push(nm + ' (' + (home ? hn : an) + '): ' + (statusWord(p.status) || 'listed') + ', ' + pm + ', -' + r1(p.points).toFixed(1) + ' pts');
+      const sub = p.replacement ? ', ' + p.replacement + ' starts' : '';
+      out.push(nm + ' (' + (home ? hn : an) + '): ' + (statusWord(p.status) || 'listed') + ', ' + pm + sub + (pts > 0 ? ', -' + r1(pts).toFixed(1) + ' pts' : ', no points taken off'));
     }
-    if (!out.length) return ['Starting QBs expected to play. No change to the forecast.'];
+    if (!out.length) return ['Listed starting QBs expected to play. No change to the forecast.'];
     const adj = num(inp.adjustment) ? Number(inp.adjustment) : null;
     if (adj !== null && Math.abs(adj) >= 0.05) out.push(r1(Math.abs(adj)).toFixed(1) + ' pts toward ' + (adj > 0 ? hn : an));
     return out;
@@ -222,11 +224,13 @@ var ColaLogic = (function () {
       example: "Ratings say the home team wins by 4.0 points, which is a 62% chance. DraftKings offers the home team at -140, which implies 58%, so the expected profit is 6.9%. Both limits are met: the bet is placed." },
     "nfl-4w": { name: "NFL – Elo + team EPA + measured quarterback-out deduction + weather on the total", what: "Every team has an Elo rating, which rises after wins and falls after losses, plus an offence and defence rating from expected points added per play (adjusted for the opponent, with recent games counting more). Elo and those ratings together give the expected margin, with the home-field edge in the Elo part. The starting quarterback is the first quarterback on the team's depth chart. If he may miss the game, points come off that team's expected score: his chance of missing (100% if out or doubtful, 39% if questionable) times his measured value, which is how much better that team's results were with him than without him. A quarterback who has already missed his team's recent games counts for less, since the team is used to playing without him. For totals, forecast wind of 11 mph or more lowers the expected total by 3.7 to 6.6 points, and rain of 3 mm or more by 6.7 points (outdoor games only). Margins and totals become win chances with the usual spread of NFL results. A bet is placed only when our chance is at least 54% and the expected profit at the DraftKings price is at least 3%. NFL bets can be moneyline, spread or total.",
       example: "Total line is 41.5. The raw forecast is 45.0 points. Forecast wind is 18 mph, so 3.9 points come off. The home quarterback is questionable (39% chance he misses) and his measured value is 6.0 points, so 0.39 x 6.0 = 2.3 more come off, leaving 38.8. That is a 58% chance of the Under. DraftKings offers the Under at -120, which implies 55%, so the expected profit is 6.1%. Both limits are met: the bet is placed." },
+    "nfl-5w": { name: "NFL – Elo + team EPA + usual starting quarterback out + weather on the total", what: "Every team has an Elo rating, which rises after wins and falls after losses, plus an offence and defence rating from expected points added per play (adjusted for the opponent, with recent games counting more). Elo and those ratings together give the expected margin, with the home-field edge in the Elo part. A team's main quarterback is the one with the most starts this season. If he is out, points come off that team's expected score, even when the backup is already listed as the starter. If the listed starter is only questionable, 39% of his points come off. A quarterback's points are how much more his team scored with him than without him, and never less than 4. The backup's own value is never used. A quarterback who has already missed his team's recent games counts for less, since the team is used to playing without him. For totals, forecast wind of 11 mph or more lowers the expected total by 3.7 to 6.6 points, and rain of 3 mm or more by 6.7 points (outdoor games only). Margins and totals become win chances with the usual spread of NFL results. A bet is placed only when our chance is at least 54% and the expected profit at the DraftKings price is at least 3%. NFL bets can be moneyline, spread or total.",
+      example: "Total line is 41.5. The raw forecast is 45.0 points. Forecast wind is 18 mph, so 3.9 points come off. The home quarterback is questionable (39% chance he misses) and his measured value is 6.0 points, so 0.39 x 6.0 = 2.3 more come off, leaving 38.8. That is a 58% chance of the Under. DraftKings offers the Under at -120, which implies 55%, so the expected profit is 6.1%. Both limits are met: the bet is placed." },
     "wnba-ratings": { name: "WNBA - ratings, forecasts only (no bets)", what: "A rating for every team is built from the games played so far: points scored and allowed per 100 possessions, and pace. Those give an expected score for each side, a home-court edge is added, and the gap is the expected margin. Injuries are not used. The margin becomes a win chance using the usual spread of WNBA results, about 10.5 points. WNBA forecasts are shown but no WNBA bets are placed; betting is not switched on for this league.",
       example: "Ratings say the home team wins by 3.0 points, which is a 61% chance of a home win." }
   };
   // Version the next forecast uses; shown when today's slate carries no forecast for the league.
-  const CURRENT_MODEL = { nba: 'nba-3', ncaab: 'ncaab-2', nfl: 'nfl-4w', wnba: 'wnba-ratings' };
+  const CURRENT_MODEL = { nba: 'nba-3', ncaab: 'ncaab-2', nfl: 'nfl-5w', wnba: 'wnba-ratings' };
   const TILE_LEAGUES = ['nba', 'ncaab', 'nfl', 'wnba'];
   // The tile shows for a single league only (never ALL), on every tab. Name comes from the live forecast/bet row; the text is
   // keyed by model version id, so a version with no entry shows its name only.

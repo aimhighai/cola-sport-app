@@ -152,7 +152,10 @@ t('app: Model line and too-few label present', () => {
 t('nfl starter lines: names, pct, net', () => {
   const inp = { availability_status: 'ok', adjustment: -1.56, players: [{ side: 'home', status: 'Questionable', p_miss: 0.39, points: 1.56, name: 'Joe Doe' }, { side: 'away', status: 'Active', p_miss: 0, points: 0 }] };
   assert.equal(JSON.stringify(L.nflStarterLines(inp, 'Bills', 'Jets')), JSON.stringify(['Joe Doe (Bills): questionable, 39% chance to miss, -1.6 pts', '1.6 pts toward Jets']));
-  assert.equal(L.nflStarterLines({ availability_status: 'ok', adjustment: 0, players: [{ side: 'home', points: 0 }] }, 'A', 'B')[0], 'Starting QBs expected to play. No change to the forecast.');
+  assert.equal(L.nflStarterLines({ availability_status: 'ok', adjustment: 0, players: [{ side: 'home', points: 0 }] }, 'A', 'B')[0], 'Listed starting QBs expected to play. No change to the forecast.');
+  const out = (o) => L.nflStarterLines({ availability_status: 'ok', adjustment: o.points ? 2.5 : 0, players: [{ side: 'home', status: 'Active', p_miss: 0, points: 0, name: 'Geno Smith' }, { side: 'away', status: 'Out', p_miss: 1, name: 'Drake Maye', ...o }] }, 'Jets', 'Patriots');
+  assert.equal(JSON.stringify(out({ points: 2.46, replacement: 'Tommy DeVito' })), JSON.stringify(['Drake Maye (Patriots): out, 100% chance to miss, Tommy DeVito starts, -2.5 pts', '2.5 pts toward Jets']));
+  assert.equal(JSON.stringify(out({ points: 0 })), JSON.stringify(['Drake Maye (Patriots): out, 100% chance to miss, no points taken off']));   // out with 0 points: never "expected to play"
   assert.ok(L.nflStarterLines({ availability_status: 'ok', adjustment: 1, players: [{ side: 'away', status: 'Out', p_miss: 1, points: 1 }] }, 'A', 'B')[0].startsWith('Away QB (B)'));
   assert.equal(L.nflStarterLines({ availability_status: 'error' }, 'A', 'B'), null);
 });
@@ -218,9 +221,9 @@ t('tile: visible for a single league, hidden on ALL', () => {
 t('tile: text keyed by version; unknown version shows name only', () => {
   const a = L.modelTile('nfl', 'nfl-4w', 'NFL name'); assert.equal(a.name, 'NFL name'); assert.ok(a.what && a.example);
   const b = L.modelTile('nfl', 'nfl-9', 'NFL new'); assert.deepEqual([b.name, b.what, b.example], ['NFL new', null, null]);
-  const c = L.modelTile('nfl', null, null); assert.equal(c.name, L.MODEL_INFO['nfl-4w'].name); assert.ok(c.what && c.example);   // no game today -> current model, expandable
+  const c = L.modelTile('nfl', null, null); assert.equal(c.name, L.MODEL_INFO['nfl-5w'].name); assert.ok(c.what && c.example);   // no game today -> current model, expandable
   assert.ok(L.modelTile('nba', null, null).what && L.modelTile('ncaab', null, null).what);
-  assert.deepEqual(['nfl','nba','ncaab','wnba'].map((l) => L.CURRENT_MODEL[l]), ['nfl-4w','nba-3','ncaab-2','wnba-ratings']);
+  assert.deepEqual(['nfl','nba','ncaab','wnba'].map((l) => L.CURRENT_MODEL[l]), ['nfl-5w','nba-3','ncaab-2','wnba-ratings']);
   const d = L.modelTile('nfl', 'nfl-3w', null); assert.deepEqual([d.name, d.what], ['nfl-3w', null]);   // unknown version from today's row -> name only
   assert.ok(L.modelTile('wnba', null, null).what);
 });
