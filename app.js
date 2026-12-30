@@ -806,8 +806,6 @@ function leaguePanel(mode) {
 function renderResults(s) {
   s.appendChild(leagueChips());
   if (hasOffline()) s.appendChild(modeChips());   // without offline bets there is only Live
-  const sc = el('div', 'sub', '$' + BANKROLL_USD.toLocaleString('en-US') + ' bankroll'); sc.style.cssText = 'padding:0 20px 8px';
-  s.appendChild(sc);
   const st = el('div', 'stack');
   const mode = hasOffline() ? state.mode : 'live';
   st.append(...modeTiles(mode));
