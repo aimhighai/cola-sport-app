@@ -278,14 +278,13 @@ function betCard(b) {
   return c;
 }
 
-// One shared app header (logo + current page name, date, mode, alerts bell) rendered by render() above every view.
+// One shared app header (logo + current page name, date, alerts bell) rendered by render() above every view.
 function appHeader() {
   const h = el('header', 'head');
   const l = col();
   const pageName = state.detail !== null ? 'Bet' : (TABS.find((x) => x[0] === state.tab) || TABS[0])[1];
   const logo = el('h1', 'logo', pageName);
-  const mode = (state.bets[0] && state.bets[0].mode) || 'paper';
-  l.append(logo, el('div', 'sub', new Date().toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }) + ' · ' + (/paper/i.test(mode) ? 'Paper mode' : mode)));
+  l.append(logo, el('div', 'sub', new Date().toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })));
   const bell = el('button', 'iconbtn'); bell.type = 'button'; bell.setAttribute('aria-label', 'Alerts'); bell.appendChild(icon('alerts', 20));
   bell.addEventListener('click', () => { state.tab = 'alerts'; render(); });
   const logoImg = el('img'); logoImg.src = 'icons/logo-header.png'; logoImg.alt = '';
@@ -674,7 +673,7 @@ function betTypePanel() {
 
 // Results (#182): four all-time tiles, By league, By bet type, Calibration. No league buttons, money gate or model versions here.
 function renderResults(s) {
-  const sc = el('div', 'sub', 'DraftKings paper bets, $' + BANKROLL_USD.toLocaleString('en-US') + ' bankroll'); sc.style.cssText = 'padding:0 20px 8px';
+  const sc = el('div', 'sub', '$' + BANKROLL_USD.toLocaleString('en-US') + ' bankroll'); sc.style.cssText = 'padding:0 20px 8px';
   s.appendChild(sc);
   const st = el('div', 'stack');
   const tl = totalOf('draftkings');
