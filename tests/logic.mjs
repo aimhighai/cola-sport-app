@@ -284,9 +284,10 @@ t('settledBets: all / today (graded only) / yesterday, Pacific dates, with clock
   // 00:30 PT on Nov 2, the day after the 25 hour day
   assert.equal(L.settledBets([b(5, '2026-11-01T20:00:00Z', 'win')], 'yesterday', T('2026-11-02T08:30:00Z')).length, 1);
 });
-t('PO Dec 30: no WNBA chip, no model tile on any tab, chip rows have no scrollbar, date chips thin', () => {
+t('PO Dec 30: no WNBA chip, row or status, no model tile on any tab, chip rows have no scrollbar, date chips thin', () => {
   const css = readFileSync(new URL('style.css', root), 'utf8');
-  assert.match(app, /\.filter\(\(x\) => x !== 'wnba'\)\)/);
+  assert.ok(!/'wnba',|\['wnba'/.test(app));
+  for (const k of ['bets', 'results', 'fresh', 'games', 'gm']) assert.match(app, new RegExp('state\\.' + k + ' = active\\('));
   assert.ok(!/modelTile|mtile|'Model:'/.test(app + css));
   assert.match(css, /\.chips::-webkit-scrollbar\{display:none\}/);
   assert.match(css, /\.chips\.dates \.chip\{min-height:0;/);
