@@ -146,8 +146,17 @@ t('byVersion: null name grouped as not recorded; order is alphabetical, not by r
   const r = L.byVersion([vb(null, 'win', 5), vb('Z', 'win', 9), vb('M', 'loss', -9)]);
   assert.equal(r.map((x) => x.name).join('|'), 'M|Version not recorded|Z');
 });
-t('app: Model line and too-few label present', () => {
-  assert.ok(/kv\('Model', b\.pricing_version_name\)/.test(app));
+t('modelName: short label first, long name under it', () => {
+  assert.equal(JSON.stringify(L.modelName('NFL1.0', 'long name')), '{"title":"NFL1.0","desc":"long name"}');
+  assert.equal(JSON.stringify(L.modelName('NBA1.0', null)), '{"title":"NBA1.0","desc":null}');
+});
+t('modelName: NULL, blank or missing label falls back to the long name', () => {
+  for (const label of [null, undefined, '', '  ']) assert.equal(JSON.stringify(L.modelName(label, 'long name')), '{"title":"long name","desc":null}');
+  assert.equal(JSON.stringify(L.modelName({}.pricing_version_label, null)), '{"title":null,"desc":null}');
+});
+t('app: bet detail and Games tab pass the label to the model name', () => {
+  assert.equal((app.match(/modelNameParts\(b\.pricing_version_label, b\.pricing_version_name\)/g) || []).length, 2);
+  assert.ok(app.includes('modelNameParts(g.pricing_version_label, g.forecast_model_name)'));
 });
 t('nfl starter lines: names, pct, net', () => {
   const inp = { availability_status: 'ok', adjustment: -1.56, players: [{ side: 'home', status: 'Questionable', p_miss: 0.39, points: 1.56, name: 'Joe Doe' }, { side: 'away', status: 'Active', p_miss: 0, points: 0 }] };

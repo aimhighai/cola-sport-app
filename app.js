@@ -138,6 +138,13 @@ function kv(k, v, cls) {
   d.appendChild(val);
   return d;
 }
+// Model label with the long name in smaller text under it; "not available" when there is neither.
+function modelNameParts(label, name) {
+  const m = ColaLogic.modelName(label, name);
+  const parts = [m.title === null ? naSpan() : document.createTextNode(m.title)];
+  if (m.desc) parts.push(el('div', 'small', m.desc));
+  return parts;
+}
 function col(gap) { const d = el('div'); d.style.cssText = 'display:flex;flex-direction:column;gap:' + (gap || '2px'); return d; }
 
 let state = { tab: 'today', league: 'all', bets: [], lineNow: {}, injuries: {}, results: [], fresh: [], detail: null, games: null, gm: null, gq: '', day: 'all', reminders: [], remindersErr: false, remOpen: {}, gOpen: {}, loadedAt: null, loadErr: null, gamesLoading: true };
@@ -366,8 +373,8 @@ function gameModelBlock(g, opts) {
   if (opts.skipName) b.appendChild(gHead('Model'));
   else {
     // Heading and model name sit together, no gap between them (PO Dec 14).
-    const mh = el('div', 'mhead'), mv = el('div', 'dv'), nm = g.forecast_model_name;
-    if (nm) mv.textContent = nm; else mv.appendChild(naSpan());
+    const mh = el('div', 'mhead'), mv = el('div', 'dv');
+    mv.append(...modelNameParts(g.pricing_version_label, g.forecast_model_name));
     mh.append(gHead('Model'), mv); b.appendChild(mh);
   }
   // Unit of the stored rating: points per 100 possessions for basketball, points per game for NFL and NCAAF (config.py LeagueModel rating_unit 'points_per_game'; ratings.py POINTS_UNIT).
@@ -814,11 +821,15 @@ function renderDetail(s) {
   for (const c of [wp, pr, ep, sk]) c.classList.add('topcell');
   g.append(wp, pr, ep, sk);
   main.append(r0, bp); if (bk) main.appendChild(bk); main.appendChild(g);
-  if (!nul(b.pricing_version_name) && b.pricing_version_name !== '') main.appendChild(kv('Model', b.pricing_version_name));
+  if (ColaLogic.modelName(b.pricing_version_label, b.pricing_version_name).title !== null) {
+    const k = kv('Model', '');
+    k.lastChild.append(...modelNameParts(b.pricing_version_label, b.pricing_version_name));
+    main.appendChild(k);
+  }
   st.appendChild(main);
 
   const why = el('section', 'panel pstack');
-  { const mh = el('div', 'mhead'), mv = el('div', 'dv'); if (nul(b.pricing_version_name) || b.pricing_version_name === '') mv.appendChild(naSpan()); else mv.textContent = b.pricing_version_name; mh.append(el('h2', '', 'The Model'), mv); why.appendChild(mh); }
+  { const mh = el('div', 'mhead'), mv = el('div', 'dv'); mv.append(...modelNameParts(b.pricing_version_label, b.pricing_version_name)); mh.append(el('h2', '', 'The Model'), mv); why.appendChild(mh); }
   // One layout for every row: small muted label on its own line, value(s) below, full width, left-aligned.
   const row = (k, v) => {
     const d = el('div', 'drow'); d.appendChild(el('div', 'dk', k));
