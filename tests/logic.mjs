@@ -213,26 +213,6 @@ t('app: off-season leagues get no banner, one Out of season tile instead (#140, 
   assert.match(app, /g\.home_pace/);
   assert.match(app, /home_pace: rt/);
 });
-// 3.9.11 model tile
-t('tile: visible for a single league, hidden on ALL', () => {
-  for (const lg of ['nba', 'ncaab', 'nfl', 'wnba']) { assert.equal(L.tileVisible(lg), true); assert.notEqual(L.modelTile(lg, null, null), null); }
-  assert.equal(L.tileVisible('all'), false); assert.equal(L.modelTile('all', 'nba-3', 'x'), null);
-});
-t('tile: text keyed by version; unknown version shows name only', () => {
-  const a = L.modelTile('nfl', 'nfl-4w', 'NFL name'); assert.equal(a.name, 'NFL name'); assert.ok(a.what && a.example);
-  const b = L.modelTile('nfl', 'nfl-9', 'NFL new'); assert.deepEqual([b.name, b.what, b.example], ['NFL new', null, null]);
-  const c = L.modelTile('nfl', null, null); assert.equal(c.name, L.MODEL_INFO['nfl-5w'].name); assert.ok(c.what && c.example);   // no game today -> current model, expandable
-  assert.ok(L.modelTile('nba', null, null).what && L.modelTile('ncaab', null, null).what);
-  assert.deepEqual(['nfl','nba','ncaab','wnba'].map((l) => L.CURRENT_MODEL[l]), ['nfl-5w','nba-3','ncaab-2','wnba-ratings']);
-  const d = L.modelTile('nfl', 'nfl-3w', null); assert.deepEqual([d.name, d.what], ['nfl-3w', null]);   // unknown version from today's row -> name only
-  assert.ok(L.modelTile('wnba', null, null).what);
-});
-t('app: tile is built by leagueChips so every tab shows it', () => {
-  assert.match(app, /const mt = modelTile\(\)/);
-  assert.equal((app.match(/s\.appendChild\(leagueChips\(\)\)/g) || []).length, 3);   // Today, Games, Settled (#182: not Results)
-  assert.equal((app.match(/classList\.add\('solo'\)/g) || []).length, 1);   // Alerts has no chips: tile stands alone
-  assert.ok(!/function renderResults[\s\S]*?\r?\n}\r?\n/.exec(app)[0].includes('modelTile'));   // Results shows no model tile (issue 162)
-});
 t('no-forecast reason', () => {
   assert.equal(L.noForecastReason({ league: 'ncaab', home_name: 'Duke', away_name: 'Lesley', home_net_rtg: 5, away_net_rtg: null }), 'No forecast: Lesley has no rating (not a Division I team)');
   assert.equal(L.noForecastReason({ league: 'ncaab', home_name: 'Texas College', away_name: 'Bluefield', home_net_rtg: null, away_net_rtg: null }), 'No forecast: Texas College and Bluefield have no rating (not Division I teams)');
@@ -247,7 +227,7 @@ t('#182 byBetType: settled DK game lines only, grouped by market and league', ()
   const sp = r.find((g) => g.market === 'spread');
   assert.equal(JSON.stringify([sp.total.settled, sp.total.wins, sp.total.losses, sp.total.pushes]), JSON.stringify([3, 1, 1, 1]));
   assert.equal(Math.round(sp.total.profitUsd), -9); assert.equal(sp.total.stakedUsd, 300);
-  assert.equal(JSON.stringify(sp.leagues.map((x) => [x.league, x.a.settled])), JSON.stringify([['nba', 2], ['ncaab', 1], ['nfl', 0]]));
+  assert.equal(JSON.stringify(sp.leagues.map((x) => [x.league, x.a.settled])), JSON.stringify([['nba', 2], ['ncaab', 1], ['nfl', 0], ['ncaaf', 0]]));
   assert.equal(sp.total.tooFew, true);
 });
 t('#182 byBetType: moneyline favorites below 0, underdogs +100 or more', () => {
@@ -258,10 +238,10 @@ t('#182 byBetType: moneyline favorites below 0, underdogs +100 or more', () => {
 });
 t('#182 byBetType: over/under lists NCAAB only when it has bets; yield = profit / staked', () => {
   let ou = L.byBetType([gb('nfl', 'total', 'win', 0.926)], 10000).find((g) => g.market === 'total');
-  assert.equal(JSON.stringify(ou.leagues.map((x) => x.league)), JSON.stringify(['nfl', 'nba']));
+  assert.equal(JSON.stringify(ou.leagues.map((x) => x.league)), JSON.stringify(['nfl', 'ncaaf', 'nba']));
   assert.equal(ou.total.yield.toFixed(3), '0.926');
   ou = L.byBetType([gb('ncaab', 'total', 'loss', -1)], 10000).find((g) => g.market === 'total');
-  assert.equal(JSON.stringify(ou.leagues.map((x) => x.league)), JSON.stringify(['nfl', 'nba', 'ncaab']));
+  assert.equal(JSON.stringify(ou.leagues.map((x) => x.league)), JSON.stringify(['nfl', 'ncaaf', 'nba', 'ncaab']));
   assert.equal(L.byBetType([], 10000).find((g) => g.market === 'total').total.yield, null);
 });
 t('#182 byBetType: 100 settled bets is judgeable', () => {
@@ -283,13 +263,13 @@ t('app: every Supabase request has a time limit', () => { assert.match(app, /glo
 t('app: start draws a loading line before the first network wait', () => assert.match(app, /async function start\(\) \{\s*showLoading\(\);/));
 t('app: games load after the first draw, a failed refresh keeps the data', () => { assert.match(app, /if \(first\) render\(\);\s*await Promise\.all\(\[loadGames\(\), loadReminders\(\)\]\)/); assert.match(app, /state\.loadErr = e\.message; redraw\(\)/); });
 // PO Dec 30: NCAAF chip and tile, Settled date buttons
-t('NCAAF: chip after NFL, football unit, model tile, by-bet-type from first bet', () => {
+t('NCAAF: chip after NFL, football unit, Results rows present before and after the first bet', () => {
   const app = readFileSync(new URL('app.js', root), 'utf8');
   assert.match(app, /\['all', 'nfl', 'ncaaf',/);
   assert.match(app, /const rUnit = isFootball\(lg\)/);
-  assert.ok(L.tileVisible('ncaaf') && L.modelTile('ncaaf', null, null).what);
   const none = L.byBetType([], 10000);
-  assert.ok(none.every((g) => !g.leagues.some((x) => x.league === 'ncaaf')));
+  assert.ok(none.every((g) => g.leagues.some((x) => x.league === 'ncaaf' && x.a.settled === 0)));
+  assert.match(app, /\['ncaaf', 'No bets yet'\]/);
   const one = L.byBetType([{ is_draftkings: true, bet_kind: 'game_line', result: 'win', league: 'ncaaf', market: 'spread', staked_units: 0.9, stake_frac: 0.01 }], 10000);
   assert.deepEqual(Array.from(one[0].leagues, (x) => x.league), ['nba', 'ncaab', 'nfl', 'ncaaf']);
 });
@@ -303,5 +283,18 @@ t('settledBets: all / today (graded only) / yesterday, Pacific dates, with clock
   assert.deepEqual(ids('yesterday'), [2]);
   // 00:30 PT on Nov 2, the day after the 25 hour day
   assert.equal(L.settledBets([b(5, '2026-11-01T20:00:00Z', 'win')], 'yesterday', T('2026-11-02T08:30:00Z')).length, 1);
+});
+t('PO Dec 30: no WNBA chip, no model tile on any tab, chip rows have no scrollbar, date chips thin', () => {
+  const css = readFileSync(new URL('style.css', root), 'utf8');
+  assert.match(app, /\.filter\(\(x\) => x !== 'wnba'\)\)/);
+  assert.ok(!/modelTile|mtile|'Model:'/.test(app + css));
+  assert.match(css, /\.chips::-webkit-scrollbar\{display:none\}/);
+  assert.match(css, /\.chips\.dates \.chip\{min-height:0;/);
+  assert.match(app, /'chips dates'/);
+});
+t('wonLost: DraftKings wins and losses only', () => {
+  const b = (result, is_draftkings = true) => ({ result, is_draftkings });
+  const r = L.wonLost([b('win'), b('win'), b('loss'), b('push'), b(null), b('win', false), b('loss', false)]);
+  assert.deepEqual([r.won, r.lost], [2, 1]);
 });
 console.log(`PASS ${n} checks`);
