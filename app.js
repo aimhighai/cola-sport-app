@@ -715,8 +715,7 @@ function modeTiles(mode) {
   const off = ColaLogic.offlineTotals(mine, BANKROLL_USD);
   if (mode === 'combined') return [totalsTiles(ColaLogic.seasonTotals(off, live))];
   if (!mine.length) return [el('p', 'empty', 'No offline bets for ' + (state.league === 'all' ? 'all leagues' : state.league.toUpperCase()) + '.')];
-  const n = mine.filter((b) => b.recalculated).length;
-  return n ? [totalsTiles(off), el('div', 'small', n + ' of ' + mine.length + ' offline bets use a recalculated forecast.')] : [totalsTiles(off)];
+  return [totalsTiles(off)];
 }
 
 // By league section, shown under the All chip only.

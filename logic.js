@@ -146,7 +146,7 @@ var ColaLogic = (function () {
     const newest = {};
     for (const r of rows) newest[r.league] = Math.max(newest[r.league] || 0, Number(r.season));
     return rows.filter((r) => Number(r.season) === newest[r.league]).map((r) => Object.assign({}, r, {
-      is_draftkings: true, bet_kind: 'game_line', recalculated: r.forecast_source === 'recomputed' }));
+      is_draftkings: true, bet_kind: 'game_line' }));
   }
   function offlineTotals(bets, bankroll) {
     const a = tally();

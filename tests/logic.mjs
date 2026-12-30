@@ -332,9 +332,9 @@ t('ncaaf per-team values', () => assert.deepEqual(nr({ home_elo: 1601.4, away_el
 t('ncaaf nothing stored: null', () => assert.equal(L.ncaafRatingLines({ live: true }, 'a', 'b'), null));
 // PO Dec 30: offline bets
 const ob = (id, league, season, result, units, o = {}) => ({ offline_bet_id: id, league, season, result, staked_units: units, stake_frac: 0.01, mu_margin: 3, mu_total: 44, forecast_source: 'stored', ...o });
-t('offlineBets: newest season per league, recalculated marker', () => {
+t('offlineBets: newest season per league, no forecast-source marker', () => {
   const r = L.offlineBets([ob(1, 'nba', 2026, 'win', 1), ob(2, 'nba', 2027, 'loss', -1), ob(3, 'nfl', 2026, 'win', 0.9, { forecast_source: 'recomputed' })]);
-  assert.equal(JSON.stringify(r.map((x) => [x.offline_bet_id, x.recalculated])), JSON.stringify([[2, false], [3, true]]));
+  assert.equal(JSON.stringify(r.map((x) => [x.offline_bet_id, 'recalculated' in x])), JSON.stringify([[2, false], [3, false]]));
 });
 t('offline and season totals: live kept apart, voids not counted as pushes', () => {
   const off = L.offlineTotals([ob(1, 'nfl', 2026, 'win', 0.9), ob(2, 'nfl', 2026, 'loss', -1), ob(3, 'nfl', 2026, 'push', 0)], 10000);
