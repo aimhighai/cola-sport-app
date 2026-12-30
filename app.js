@@ -802,8 +802,7 @@ function renderDetail(s) {
   const main = el('section', 'panel acc pstack');
   const r0 = el('div'); r0.style.cssText = 'display:flex;justify-content:space-between;align-items:center';
   const tags = el('span'); tags.style.cssText = 'display:inline-flex;gap:6px;align-items:center';
-  tags.appendChild(el('span', 'badge', /paper/i.test(b.mode || 'paper') ? 'PAPER BET' : String(b.mode).toUpperCase()));
-  // WIN / LOSS / PUSH tag right of PAPER BET once graded (PO issue 126); same badge styles as the list tile.
+  // WIN / LOSS / PUSH tag once graded (PO issue 126); same badge styles as the list tile.
   if (b.result) tags.appendChild(el('span', 'badge ' + (b.result === 'win' ? 'win' : b.result === 'loss' ? 'loss' : 'out'), b.result.toUpperCase()));
   r0.append(tags, el('span', 'small', 'Decided ' + fmtTime(b.as_of)));
   const bp = el('div', 'bigpick'); bp.append(pickText(b) + ' ', el('span', '', fmtPrice(b.price)));
