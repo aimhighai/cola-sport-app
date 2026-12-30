@@ -147,7 +147,7 @@ function modelNameParts(label, name) {
 }
 function col(gap) { const d = el('div'); d.style.cssText = 'display:flex;flex-direction:column;gap:' + (gap || '2px'); return d; }
 
-let state = { tab: 'today', league: 'all', bets: [], lineNow: {}, injuries: {}, results: [], fresh: [], detail: null, games: null, gm: null, gq: '', day: 'all', offline: null, showOffline: false, mode: 'live', reminders: [], remindersErr: false, remOpen: {}, gOpen: {}, loadedAt: null, loadErr: null, gamesLoading: true };
+let state = { tab: 'today', league: 'all', bets: [], lineNow: {}, injuries: {}, results: [], fresh: [], detail: null, games: null, gm: null, gq: '', day: 'all', offline: null, mode: 'live', reminders: [], remindersErr: false, remOpen: {}, gOpen: {}, loadedAt: null, loadErr: null, gamesLoading: true };
 let timer = null, refreshTimer = null, refreshing = null;
 // Portrait only: manifest "orientation" covers the installed app; the runtime lock covers the rest (Android Chrome
 // accepts it in standalone/fullscreen; a rejection in a plain tab is ignored).
@@ -598,25 +598,6 @@ function renderGames(s) {
   fill();
 }
 
-// Offline bet on Settled: tagged, no detail view (the view holds no detail fields).
-function offlineCard(b) {
-  const c = el('div', 'card off');
-  const top = el('div', 'top');
-  const tags = el('span', 'tags');
-  tags.appendChild(el('span', 'badge offl', 'OFFLINE'));
-  if (b.result) tags.appendChild(el('span', 'badge ' + (b.result === 'win' ? 'win' : b.result === 'loss' ? 'loss' : 'out'), b.result.toUpperCase()));
-  top.append(el('span', 'small', b.league.toUpperCase() + ' · ' + fmtTime(b.tip_utc)), tags);
-  c.append(top, matchupEl(b, 'name'));
-  const g = el('div', 'grid3');
-  const f = modelText(b);
-  g.append(mk3('Market', marketText(b)), mk3('Predicted', f === null ? '-' : f), mk3('Stake', stakeUsd(b)));
-  c.appendChild(g);
-  const score = nul(b.home_score) || nul(b.away_score) ? '' : ' · Final ' + b.away_score + ' - ' + b.home_score;
-  const foot = el('div', 'small', (outcomeText(b) || '') + score + (b.recalculated ? ' · recalculated forecast' : ''));
-  foot.style.marginTop = '8px';
-  c.appendChild(foot);
-  return c;
-}
 // Settled date buttons (PO Dec 30); they combine with the league chip.
 function dayChips() {
   const n = el('nav', 'chips dates'); n.setAttribute('aria-label', 'Dates');
@@ -624,12 +605,6 @@ function dayChips() {
     const b = el('button', 'chip' + (state.day === k ? ' on' : ''), label);
     b.type = 'button'; b.setAttribute('aria-pressed', state.day === k ? 'true' : 'false');
     b.addEventListener('click', () => { state.day = k; render(); });
-    n.appendChild(b);
-  }
-  if (hasOffline()) {
-    const b = el('button', 'chip offtoggle' + (state.showOffline ? ' on' : ''), 'Offline');
-    b.type = 'button'; b.setAttribute('aria-pressed', state.showOffline ? 'true' : 'false');
-    b.addEventListener('click', () => { state.showOffline = !state.showOffline; render(); });
     n.appendChild(b);
   }
   return n;
@@ -649,12 +624,8 @@ function renderBets(s) {
   sum.appendChild(statTile('Push', String(wl.push)));
   sum.appendChild(statTile('Win %', ColaLogic.winPct(wl.won, wl.lost)));
   s.appendChild(sum);
-  // Offline rows join the list only while the toggle is on; the counts above stay live only.
-  const off = state.showOffline && hasOffline() ? ColaLogic.settledBets(state.offline.filter(inLeague), state.day) : [];
-  if (off.length) { sum.style.marginBottom = '6px'; const note = el('div', 'small', 'Counts above are live bets only.'); note.style.cssText = 'padding:0 20px 12px'; s.appendChild(note); }
-  const rows = off.length ? list.concat(off).sort((a, b) => Date.parse(b.tip_utc) - Date.parse(a.tip_utc)) : list;
-  if (!rows.length) st.appendChild(el('p', 'empty', state.day === 'all' ? 'No settled bets yet.' : 'No settled bets ' + state.day + '.'));
-  rows.forEach((b) => st.appendChild(b.offline ? offlineCard(b) : betCard(b)));
+  if (!list.length) st.appendChild(el('p', 'empty', state.day === 'all' ? 'No settled bets yet.' : 'No settled bets ' + state.day + '.'));
+  list.forEach((b) => st.appendChild(betCard(b)));
   s.appendChild(st);
 }
 
