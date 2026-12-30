@@ -133,9 +133,9 @@ t('byVersion counts wins, losses and pushes per version', () => {
   const r = L.byVersion([vb('A', 'win', 1), vb('A', 'win', 1), vb('A', 'loss', -1), vb('A', 'push', 0), vb('B', 'push', 0), vb('B', 'win', 1, false)]);
   assert.equal(JSON.stringify(r.map((x) => [x.name, x.wins, x.losses, x.pushes])), JSON.stringify([['A', 2, 1, 1], ['B', 0, 0, 1]]));
 });
-t('#182 Results has no model version section, money gate or league buttons', () => {
+t('#182 Results has no model version section or money gate (league chips back, PO Dec 30)', () => {
   const r = /function renderResults[\s\S]*?\r?\n}\r?\n/.exec(app)[0];
-  assert.ok(!/byVersion|Money gate|leagueChips|Beat the closing line/.test(r));
+  assert.ok(!/byVersion|Money gate|Beat the closing line/.test(r));
 });
 t('byVersion: under 100 graded bets is tooFew, 100 is not', () => {
   const r = L.byVersion([...many('Few', 99, 1), ...many('Enough', 100, 1)]);
@@ -349,6 +349,11 @@ t('app: offline rows paged, never in live state, off by default', () => {
   assert.match(app, /ColaLogic\.allRows\(\(from, to\) => sb\.from\('app_offline_bets'\)/);
   assert.match(app, /showOffline: false/);
   assert.ok(!/state\.bets[^\n]*state\.offline|state\.offline[^\n]*state\.bets/.test(app));
-  assert.match(app, /if \(hasOffline\(\)\) st\.appendChild\(offlineSection\(\)\)/);
+});
+t('app: Results shows one tile set by mode, Live by default, no stacked sections (PO Dec 30)', () => {
+  assert.match(app, /mode: 'live'/);
+  assert.match(app, /\['live', 'Live'\], \['offline', 'Offline'\], \['combined', 'Combined 2026'\]/);
+  assert.match(app, /st\.append\(\.\.\.modeTiles\(hasOffline\(\) \? state\.mode : 'live'\)\)/);
+  assert.ok(!/offlineSection|Season \(offline/.test(app));
 });
 console.log(`PASS ${n} checks`);

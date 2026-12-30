@@ -147,7 +147,7 @@ function modelNameParts(label, name) {
 }
 function col(gap) { const d = el('div'); d.style.cssText = 'display:flex;flex-direction:column;gap:' + (gap || '2px'); return d; }
 
-let state = { tab: 'today', league: 'all', bets: [], lineNow: {}, injuries: {}, results: [], fresh: [], detail: null, games: null, gm: null, gq: '', day: 'all', offline: null, showOffline: false, reminders: [], remindersErr: false, remOpen: {}, gOpen: {}, loadedAt: null, loadErr: null, gamesLoading: true };
+let state = { tab: 'today', league: 'all', bets: [], lineNow: {}, injuries: {}, results: [], fresh: [], detail: null, games: null, gm: null, gq: '', day: 'all', offline: null, showOffline: false, mode: 'live', reminders: [], remindersErr: false, remOpen: {}, gOpen: {}, loadedAt: null, loadErr: null, gamesLoading: true };
 let timer = null, refreshTimer = null, refreshing = null;
 // Portrait only: manifest "orientation" covers the installed app; the runtime lock covers the rest (Android Chrome
 // accepts it in standalone/fullscreen; a rejection in a plain tab is ignored).
@@ -718,48 +718,49 @@ function betTypePanel() {
   return p;
 }
 
-// The same four tiles as the live ones, plus Won, Lost, Push.
+// The four tiles, plus Won, Lost, Push.
 function totalsTiles(a) {
   const w = el('div', 'tileset');
   const top = el('section', 'tiles');
   top.append(statTile('Profit', usdSigned(a.profitUsd), sign(a.profitUsd)), statTile('Bets', String(a.settled)), statTile('Yield', yieldText(a.yield), sign(a.yield || 0)), statTile('Total staked', usd(a.stakedUsd)));
   const rec = el('section', 'tiles three');
-  rec.append(statTile('Won', String(a.wins), 'pos'), statTile('Lost', String(a.losses), 'neg'), statTile('Push', String(a.pushes)));
+  const pushes = Math.max(0, a.settled - a.wins - a.losses); // view pushes also count voids; settled excludes them
+  rec.append(statTile('Won', String(a.wins), 'pos'), statTile('Lost', String(a.losses), 'neg'), statTile('Push', String(pushes)));
   w.append(top, rec);
   return w;
 }
-// Offline and Season (offline + live) tiles for the league chip selected. The live tiles and panels never read these rows.
-function offlineSection() {
-  const w = el('div', 'offsec');
-  const chips = leagueChips(); w.appendChild(chips);
-  const name = state.league === 'all' ? 'all leagues' : state.league.toUpperCase();
+// Results modes (PO Dec 30): one tile set at a time. Kept in memory like the other chips, so a new launch starts on Live.
+const MODES = [['live', 'Live'], ['offline', 'Offline'], ['combined', 'Combined 2026']];
+function modeChips() {
+  const n = el('nav', 'chips dates'); n.setAttribute('aria-label', 'Results mode');
+  for (const [k, label] of MODES) {
+    const b = el('button', 'chip' + (state.mode === k ? ' on' : ''), label);
+    b.type = 'button'; b.setAttribute('aria-pressed', state.mode === k ? 'true' : 'false');
+    b.addEventListener('click', () => { state.mode = k; render(); });
+    n.appendChild(b);
+  }
+  return n;
+}
+// Tiles for the league chip and mode selected. The panels below read live rows only.
+function modeTiles(mode) {
+  const live = state.league === 'all' ? totalOf('draftkings') : agg(state.results.filter((r) => r.scope === 'draftkings' && r.league === state.league));
+  if (mode === 'live') return [totalsTiles(live)];
   const mine = state.offline.filter(inLeague);
   const off = ColaLogic.offlineTotals(mine, BANKROLL_USD);
-  const live = state.league === 'all' ? totalOf('draftkings') : agg(state.results.filter((r) => r.scope === 'draftkings' && r.league === state.league));
-  const head = (title, note) => { const d = el('div', 'offhead'); d.append(el('h2', '', title), el('div', 'small', note)); return d; };
-  w.appendChild(head('Offline · ' + name, 'Games before the first live bet, replayed. Not in the live numbers.'));
-  if (!mine.length) w.appendChild(el('p', 'empty offnone', 'No offline bets for ' + name + '.'));
-  else {
-    w.appendChild(totalsTiles(off));
-    const n = mine.filter((b) => b.recalculated).length;
-    if (n) w.appendChild(el('div', 'small offnote', n + ' of ' + mine.length + ' offline bets use a recalculated forecast.'));
-  }
-  w.appendChild(head('Season (offline + live) · ' + name, 'Offline and live bets added together.'));
-  w.appendChild(totalsTiles(ColaLogic.seasonTotals(off, live)));
-  return w;
+  if (mode === 'combined') return [totalsTiles(ColaLogic.seasonTotals(off, live))];
+  if (!mine.length) return [el('p', 'empty', 'No offline bets for ' + (state.league === 'all' ? 'all leagues' : state.league.toUpperCase()) + '.')];
+  const n = mine.filter((b) => b.recalculated).length;
+  return n ? [totalsTiles(off), el('div', 'small', n + ' of ' + mine.length + ' offline bets use a recalculated forecast.')] : [totalsTiles(off)];
 }
 
-// Results (#182): four all-time live tiles, offline and season tiles (PO Dec 30), By league, By bet type, Calibration. No money gate or model versions here.
+// Results (#182): league chips, mode chips and one tile set (PO Dec 30), By league, By bet type, Calibration. No money gate or model versions here.
 function renderResults(s) {
+  s.appendChild(leagueChips());
+  if (hasOffline()) s.appendChild(modeChips());   // without offline bets there is only Live
   const sc = el('div', 'sub', '$' + BANKROLL_USD.toLocaleString('en-US') + ' bankroll'); sc.style.cssText = 'padding:0 20px 8px';
   s.appendChild(sc);
   const st = el('div', 'stack');
-  const tl = totalOf('draftkings');
-  const tiles = el('section', 'tiles'); tiles.style.padding = '0';
-  // Four tiles (#177): always the all-time total across all leagues; same settled bets behind profit, count and total staked.
-  tiles.append(statTile('Profit', usdSigned(tl.profitUsd), sign(tl.profitUsd)), statTile('Bets', String(tl.settled)), statTile('Yield', yieldText(tl.yield), sign(tl.yield || 0)), statTile('Total staked', usd(tl.stakedUsd)));
-  st.appendChild(tiles);
-  if (hasOffline()) st.appendChild(offlineSection());
+  st.append(...modeTiles(hasOffline() ? state.mode : 'live'));
   const lg = el('section', 'panel');
   lg.appendChild(el('h2', '', 'By league'));
   lg.appendChild(tableHead('League'));
