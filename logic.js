@@ -128,6 +128,27 @@ var ColaLogic = (function () {
       return { market: t.market, name: t.name, total: done(total), leagues };
     });
   }
+  // Offline bets (app_offline_bets, PO Dec 30): replayed bets from before a league's first live bet. Kept apart from the
+  // live bets. Only the newest season stored for each league is shown, so an older season never adds to this one.
+  function offlineBets(rows) {
+    const newest = {};
+    for (const r of rows) newest[r.league] = Math.max(newest[r.league] || 0, Number(r.season));
+    return rows.filter((r) => Number(r.season) === newest[r.league]).map((r) => Object.assign({}, r, {
+      offline: true, is_draftkings: true, bet_kind: 'game_line', recalculated: r.forecast_source === 'recomputed',
+      fair_spread_home: nul(r.mu_margin) ? null : -Number(r.mu_margin), fair_total: r.mu_total }));
+  }
+  function offlineTotals(bets, bankroll) {
+    const a = tally();
+    bets.filter((b) => SETTLED.includes(b.result)).forEach((b) => addBet(a, b, bankroll));
+    return done(a);
+  }
+  // Season = offline + live. live is an agg() of app_results rows; its pushes include voids, so they come from settled.
+  function seasonTotals(off, live) {
+    const a = tally();
+    for (const k of ['settled', 'wins', 'losses', 'profitUsd', 'stakedUsd']) a[k] = off[k] + live[k];
+    a.pushes = a.settled - a.wins - a.losses;
+    return done(a);
+  }
   const totalOf = (results, scope) => agg(results.filter((r) => r.scope === scope && r.league !== 'all'));
   // ---- Injury figures (#96 wording, #97 per player). Built only from the stored prediction inputs, so they follow
   // whatever values the model stored. One player's effect on the HOME margin = b x weight x usual_min x value,
@@ -288,5 +309,5 @@ var ColaLogic = (function () {
     }
     return out.length ? out : null;
   }
-  return { modelName, ncaafRatingLines, allRows, recordText, noForecastReason, nflVenueInfo, nflWeatherLines, nflInjuryLines, nflStarterLines, withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, settledBets, wonLost, awaiting, agg, totalOf, byVersion, byBetType, MIN_GRADED, GRACE_MIN };
+  return { offlineBets, offlineTotals, seasonTotals, modelName, ncaafRatingLines, allRows, recordText, noForecastReason, nflVenueInfo, nflWeatherLines, nflInjuryLines, nflStarterLines, withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, settledBets, wonLost, awaiting, agg, totalOf, byVersion, byBetType, MIN_GRADED, GRACE_MIN };
 })();

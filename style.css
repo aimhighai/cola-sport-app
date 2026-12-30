@@ -83,6 +83,17 @@ button{font:inherit;color:var(--fg);cursor:pointer}
 .tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:0 20px}
 .tile{padding:10px 6px;border-radius:14px;background:var(--card);border:1px solid var(--line)}
 .tile .big{font-size:16px}.tile .small{font-size:12px}
+/* Offline bets (PO Dec 30): Offline and Season tiles on Results, tagged cards and toggle on Settled */
+.offsec{display:flex;flex-direction:column;gap:8px;margin:0 -20px}
+.offsec .chips{padding-bottom:4px}
+.offhead{padding:4px 20px 0}.offhead h2{margin:0;font-size:15px;font-weight:600}
+.tileset{display:flex;flex-direction:column;gap:8px}
+.tiles.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.offnote,.offsec .offnone{padding:0 20px;margin:0}
+.chips.dates .chip.offtoggle{margin-left:auto}
+.tags{display:inline-flex;gap:6px;align-items:center}
+.badge.offl{background:var(--blue)}
+.card.off{content-visibility:auto;contain-intrinsic-size:auto 150px}
 .lrow{padding:10px 0;border-bottom:1px solid var(--line)}
 .lrow:last-child{border-bottom:0}
 .lrow .r1{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:6px;font-size:13px}

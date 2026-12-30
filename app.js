@@ -1,5 +1,5 @@
 'use strict';
-// Cola-Picks phone app. Read-only: SELECT on five views, signed-in user only. All data rendered via textContent.
+// Cola-Picks phone app. Read-only: SELECT on app views, signed-in user only. All data rendered via textContent.
 const SUPABASE_URL = 'https://rmxzzpovhfflhmgnlehx.supabase.co';
 const ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJteHp6cG92aGZmbGhtZ25sZWh4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwNzMyMDYsImV4cCI6MjExMTY0OTIwNn0.MNczKO_D1DDeViKn4WSeZyiznLDZRBRBtIu2sqVGodg'; // public anon key (role anon), safe to ship
 const BANKROLL_USD = 10000; // paper bankroll; every bet is $100 (PO Dec 18)
@@ -147,7 +147,7 @@ function modelNameParts(label, name) {
 }
 function col(gap) { const d = el('div'); d.style.cssText = 'display:flex;flex-direction:column;gap:' + (gap || '2px'); return d; }
 
-let state = { tab: 'today', league: 'all', bets: [], lineNow: {}, injuries: {}, results: [], fresh: [], detail: null, games: null, gm: null, gq: '', day: 'all', reminders: [], remindersErr: false, remOpen: {}, gOpen: {}, loadedAt: null, loadErr: null, gamesLoading: true };
+let state = { tab: 'today', league: 'all', bets: [], lineNow: {}, injuries: {}, results: [], fresh: [], detail: null, games: null, gm: null, gq: '', day: 'all', offline: null, showOffline: false, reminders: [], remindersErr: false, remOpen: {}, gOpen: {}, loadedAt: null, loadErr: null, gamesLoading: true };
 let timer = null, refreshTimer = null, refreshing = null;
 // Portrait only: manifest "orientation" covers the installed app; the runtime lock covers the rest (Android Chrome
 // accepts it in standalone/fullscreen; a rejection in a plain tab is ignored).
@@ -199,6 +199,17 @@ async function loadGames() {
   } catch (e) { state.gm = null; }
   state.gamesLoading = false;
 }
+
+// Offline bets: own try, a missing app_offline_bets view hides the Offline parts and nothing else breaks. A failed
+// refresh keeps the rows already loaded.
+async function loadOffline() {
+  try {
+    const r = await ColaLogic.allRows((from, to) => sb.from('app_offline_bets').select('*').order('tip_utc', { ascending: true }).order('offline_bet_id', { ascending: true }).range(from, to));
+    if (r.error) throw new Error(r.error.message);
+    state.offline = ColaLogic.offlineBets(active(r.data));
+  } catch (e) { /* stays null (hidden) or keeps the last rows */ }
+}
+const hasOffline = () => Array.isArray(state.offline) && state.offline.length > 0;
 
 // PO decision reminders: loaded on their own, outside the Promise.all above, so a failure here never takes the app
 // down. A failure shows a muted line (a silent failure would hide the reminder).
@@ -587,6 +598,25 @@ function renderGames(s) {
   fill();
 }
 
+// Offline bet on Settled: tagged, no detail view (the view holds no detail fields).
+function offlineCard(b) {
+  const c = el('div', 'card off');
+  const top = el('div', 'top');
+  const tags = el('span', 'tags');
+  tags.appendChild(el('span', 'badge offl', 'OFFLINE'));
+  if (b.result) tags.appendChild(el('span', 'badge ' + (b.result === 'win' ? 'win' : b.result === 'loss' ? 'loss' : 'out'), b.result.toUpperCase()));
+  top.append(el('span', 'small', b.league.toUpperCase() + ' · ' + fmtTime(b.tip_utc)), tags);
+  c.append(top, matchupEl(b, 'name'));
+  const g = el('div', 'grid3');
+  const f = modelText(b);
+  g.append(mk3('Market', marketText(b)), mk3('Predicted', f === null ? '-' : f), mk3('Stake', stakeUsd(b)));
+  c.appendChild(g);
+  const score = nul(b.home_score) || nul(b.away_score) ? '' : ' · Final ' + b.away_score + ' - ' + b.home_score;
+  const foot = el('div', 'small', (outcomeText(b) || '') + score + (b.recalculated ? ' · recalculated forecast' : ''));
+  foot.style.marginTop = '8px';
+  c.appendChild(foot);
+  return c;
+}
 // Settled date buttons (PO Dec 30); they combine with the league chip.
 function dayChips() {
   const n = el('nav', 'chips dates'); n.setAttribute('aria-label', 'Dates');
@@ -594,6 +624,12 @@ function dayChips() {
     const b = el('button', 'chip' + (state.day === k ? ' on' : ''), label);
     b.type = 'button'; b.setAttribute('aria-pressed', state.day === k ? 'true' : 'false');
     b.addEventListener('click', () => { state.day = k; render(); });
+    n.appendChild(b);
+  }
+  if (hasOffline()) {
+    const b = el('button', 'chip offtoggle' + (state.showOffline ? ' on' : ''), 'Offline');
+    b.type = 'button'; b.setAttribute('aria-pressed', state.showOffline ? 'true' : 'false');
+    b.addEventListener('click', () => { state.showOffline = !state.showOffline; render(); });
     n.appendChild(b);
   }
   return n;
@@ -612,8 +648,12 @@ function renderBets(s) {
   sum.append(statTile('Won', String(wl.won), 'pos'), statTile('Lost', String(wl.lost), 'neg'));
   if (wl.push) sum.appendChild(statTile('Push', String(wl.push)));
   s.appendChild(sum);
-  if (!list.length) st.appendChild(el('p', 'empty', state.day === 'all' ? 'No settled bets yet.' : 'No settled bets ' + state.day + '.'));
-  list.forEach((b) => st.appendChild(betCard(b)));
+  // Offline rows join the list only while the toggle is on; the counts above stay live only.
+  const off = state.showOffline && hasOffline() ? ColaLogic.settledBets(state.offline.filter(inLeague), state.day) : [];
+  if (off.length) { sum.style.marginBottom = '6px'; const note = el('div', 'small', 'Counts above are live bets only.'); note.style.cssText = 'padding:0 20px 12px'; s.appendChild(note); }
+  const rows = off.length ? list.concat(off).sort((a, b) => Date.parse(b.tip_utc) - Date.parse(a.tip_utc)) : list;
+  if (!rows.length) st.appendChild(el('p', 'empty', state.day === 'all' ? 'No settled bets yet.' : 'No settled bets ' + state.day + '.'));
+  rows.forEach((b) => st.appendChild(b.offline ? offlineCard(b) : betCard(b)));
   s.appendChild(st);
 }
 
@@ -678,7 +718,38 @@ function betTypePanel() {
   return p;
 }
 
-// Results (#182): four all-time tiles, By league, By bet type, Calibration. No league buttons, money gate or model versions here.
+// The same four tiles as the live ones, plus Won, Lost, Push.
+function totalsTiles(a) {
+  const w = el('div', 'tileset');
+  const top = el('section', 'tiles');
+  top.append(statTile('Profit', usdSigned(a.profitUsd), sign(a.profitUsd)), statTile('Bets', String(a.settled)), statTile('Yield', yieldText(a.yield), sign(a.yield || 0)), statTile('Total staked', usd(a.stakedUsd)));
+  const rec = el('section', 'tiles three');
+  rec.append(statTile('Won', String(a.wins), 'pos'), statTile('Lost', String(a.losses), 'neg'), statTile('Push', String(a.pushes)));
+  w.append(top, rec);
+  return w;
+}
+// Offline and Season (offline + live) tiles for the league chip selected. The live tiles and panels never read these rows.
+function offlineSection() {
+  const w = el('div', 'offsec');
+  const chips = leagueChips(); w.appendChild(chips);
+  const name = state.league === 'all' ? 'all leagues' : state.league.toUpperCase();
+  const mine = state.offline.filter(inLeague);
+  const off = ColaLogic.offlineTotals(mine, BANKROLL_USD);
+  const live = state.league === 'all' ? totalOf('draftkings') : agg(state.results.filter((r) => r.scope === 'draftkings' && r.league === state.league));
+  const head = (title, note) => { const d = el('div', 'offhead'); d.append(el('h2', '', title), el('div', 'small', note)); return d; };
+  w.appendChild(head('Offline · ' + name, 'Games before the first live bet, replayed. Not in the live numbers.'));
+  if (!mine.length) w.appendChild(el('p', 'empty offnone', 'No offline bets for ' + name + '.'));
+  else {
+    w.appendChild(totalsTiles(off));
+    const n = mine.filter((b) => b.recalculated).length;
+    if (n) w.appendChild(el('div', 'small offnote', n + ' of ' + mine.length + ' offline bets use a recalculated forecast.'));
+  }
+  w.appendChild(head('Season (offline + live) · ' + name, 'Offline and live bets added together.'));
+  w.appendChild(totalsTiles(ColaLogic.seasonTotals(off, live)));
+  return w;
+}
+
+// Results (#182): four all-time live tiles, offline and season tiles (PO Dec 30), By league, By bet type, Calibration. No money gate or model versions here.
 function renderResults(s) {
   const sc = el('div', 'sub', '$' + BANKROLL_USD.toLocaleString('en-US') + ' bankroll'); sc.style.cssText = 'padding:0 20px 8px';
   s.appendChild(sc);
@@ -688,6 +759,7 @@ function renderResults(s) {
   // Four tiles (#177): always the all-time total across all leagues; same settled bets behind profit, count and total staked.
   tiles.append(statTile('Profit', usdSigned(tl.profitUsd), sign(tl.profitUsd)), statTile('Bets', String(tl.settled)), statTile('Yield', yieldText(tl.yield), sign(tl.yield || 0)), statTile('Total staked', usd(tl.stakedUsd)));
   st.appendChild(tiles);
+  if (hasOffline()) st.appendChild(offlineSection());
   const lg = el('section', 'panel');
   lg.appendChild(el('h2', '', 'By league'));
   lg.appendChild(tableHead('League'));
@@ -1028,7 +1100,7 @@ async function doRefresh() {
   }
   state.loadedAt = Date.now(); state.loadErr = null;
   if (first) render();
-  await Promise.all([loadGames(), loadReminders()]);
+  await Promise.all([loadGames(), loadReminders(), loadOffline()]);
   redraw();
 }
 
