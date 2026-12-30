@@ -18,9 +18,12 @@ button{font:inherit;color:var(--fg);cursor:pointer}
 .sub{font-size:13px;color:var(--mut)}
 .small{font-size:11.5px;color:var(--mut)}
 .iconbtn{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);display:flex;align-items:center;justify-content:center;padding:0;flex:none}
-.chips{display:flex;gap:8px;padding:4px 20px 16px;overflow-x:auto}
+.chips{display:flex;gap:8px;padding:4px 20px 16px;overflow-x:auto;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
 .chip{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;flex:0 0 auto;min-height:48px;min-width:56px;padding:4px 14px;border-radius:18px;border:1px solid var(--line);background:var(--card);font-size:13px;white-space:nowrap}
 .chip.on{background:var(--acc);border-color:var(--acc);color:var(--bg);font-weight:600}
+/* Settled date chips are thin, just taller than the text (PO Dec 30) */
+.chips.dates{padding:0 20px 12px}.chips.dates .chip{min-height:0;min-width:0;padding:1px 12px;border-radius:10px;font-size:12px;line-height:16px}
 .chip.soon{border:1px dashed #3A3F49;background:transparent;color:var(--mut)}
 .pad{padding:0 20px}
 .stack{display:flex;flex-direction:column;gap:12px;padding:0 20px}
@@ -132,11 +135,6 @@ button{font:inherit;color:var(--fg);cursor:pointer}
 .gsearch{width:100%;font:inherit;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
 .gtile{cursor:pointer}.gtile .gbody[hidden]{display:none}.gtile .name::after{content:"\25BE";float:right;color:var(--mut);margin-left:8px}.gtile.open .name::after{content:"\25B4"}
 
-.mtile{display:flex;flex-direction:column;gap:6px;width:calc(100% - 40px);margin:-8px 20px 12px;text-align:left;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-size:13px;line-height:1.4}
-.mtile .mtl{color:var(--mut);font-size:13px}.mtile .mtn{font-weight:600;overflow-wrap:anywhere}.mtile .mtd{font-size:13px;font-weight:400;color:var(--fg)}
-.mtile.open{border-color:var(--acc)}.mtile:disabled{cursor:default;color:var(--fg)}
-.mtile .mth{display:flex;gap:6px;align-items:baseline}
-.mtile.solo{margin-top:0}
 /* Results #182: three-column rows (name, profit, yield) and the By bet type groups with a bar toward 100 settled bets */
 .lrow .r1.r3{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr)}
 .lrow .r1.r3>*{min-width:0;overflow-wrap:anywhere}
@@ -155,6 +153,7 @@ button{font:inherit;color:var(--fg);cursor:pointer}
 .tbar>div{height:100%;background:#6B7280}
 .tbar.lead>div{background:var(--acc)}
 .lrow.hd.tpad{padding:10px 12px 0}
+.sumrow.wl{grid-template-columns:repeat(2,minmax(0,1fr));text-align:center;padding:10px 14px}
 .sumrow.five{grid-template-columns:repeat(5,minmax(0,1fr));padding:12px 10px;gap:4px;text-align:center}
 .sumrow.five>div{align-items:center}
 .sumrow.five .big{font-size:20px}

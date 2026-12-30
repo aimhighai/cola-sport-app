@@ -299,7 +299,7 @@ function appHeader() {
 function leagueChips() {
   const n = el('nav', 'chips'); n.setAttribute('aria-label', 'Leagues');
   const extra = [...new Set(state.bets.map((b) => b.league))].filter((x) => !LEAGUES.includes(x));
-  for (const lg of ['all', 'nfl', 'ncaaf', ...LEAGUES.filter((x) => !isFootball(x)), ...extra]) {   // All, NFL (PO Dec 18), NCAAF (PO Dec 30)
+  for (const lg of ['all', 'nfl', 'ncaaf', ...LEAGUES.filter((x) => !isFootball(x)), ...extra].filter((x) => x !== 'wnba')) {   // All, NFL (PO Dec 18), NCAAF (PO Dec 30); no WNBA, on hold
     const b = el('button', 'chip' + (state.league === lg ? ' on' : ''));
     if (lg !== 'all') b.appendChild(icon(isFootball(lg) ? 'football' : 'basketball', 16));
     b.appendChild(el('span', null, lg === 'all' ? 'All' : lg.toUpperCase()));
@@ -307,28 +307,7 @@ function leagueChips() {
     b.addEventListener('click', () => { state.league = lg; render(); });
     n.appendChild(b);
   }
-  const mt = modelTile();
-  if (!mt) return n;
-  const w = el('div'); w.append(n, mt); return w;
-}
-// Model tile (3.9.11): one line with the live model name for the selected league; tap shows what it does and one example.
-function liveModel(lg) {
-  const g = (Array.isArray(state.gm) ? state.gm : []).filter((x) => x.league === lg && !nul(x.forecast_pricing_version)).sort((x, y) => new Date(y.tip_utc) - new Date(x.tip_utc))[0];
-  if (g) return [g.forecast_pricing_version, g.forecast_model_name];
-  return [null, null];   // no forecast today: modelTile uses the current model for the league, never the newest bet's version
-}
-function modelTile() {
-  const [id, nm] = liveModel(state.league);
-  const t = ColaLogic.modelTile(state.league, id, nm);
-  if (!t) return null;
-  const open = !!state.tileOpen && !!t.what;
-  const b = el('button', 'mtile' + (open ? ' open' : ''));
-  b.type = 'button'; b.setAttribute('aria-expanded', open ? 'true' : 'false');
-  const hd = el('span', 'mth'); hd.append(el('span', 'mtl', 'Model:'), el('span', 'mtn', t.name)); b.appendChild(hd);
-  if (open) { b.appendChild(el('span', 'mtd', t.what)); if (t.example) b.appendChild(el('span', 'mtd', 'Example: ' + t.example)); }
-  if (t.what) b.addEventListener('click', () => { state.tileOpen = !state.tileOpen; render(); });
-  else b.disabled = true;
-  return b;
+  return n;
 }
 const inLeague = (b) => state.league === 'all' || b.league === state.league;
 
@@ -600,7 +579,7 @@ function renderGames(s) {
 
 // Settled date buttons (PO Dec 30); they combine with the league chip.
 function dayChips() {
-  const n = el('nav', 'chips'); n.setAttribute('aria-label', 'Dates');
+  const n = el('nav', 'chips dates'); n.setAttribute('aria-label', 'Dates');
   for (const [k, label] of [['all', 'All dates'], ['today', 'Today'], ['yesterday', 'Yesterday']]) {
     const b = el('button', 'chip' + (state.day === k ? ' on' : ''), label);
     b.type = 'button'; b.setAttribute('aria-pressed', state.day === k ? 'true' : 'false');
@@ -614,6 +593,11 @@ function renderBets(s) {
   s.appendChild(dayChips());
   const st = el('div', 'stack tight');
   const list = ColaLogic.settledBets(state.bets.filter(inLeague), state.day).slice().reverse();
+  // Won and Lost for the league and date selected, DraftKings bets only, as on the Today tile (PO Dec 30).
+  const wl = ColaLogic.wonLost(list);
+  const sum = el('section', 'sumrow wl');
+  for (const [k, v, cls] of [['Won', wl.won, 'pos'], ['Lost', wl.lost, 'neg']]) { const d = el('div'); d.append(el('span', 'small', k), el('span', 'big ' + cls, v)); sum.appendChild(d); }
+  s.appendChild(sum);
   if (!list.length) st.appendChild(el('p', 'empty', state.day === 'all' ? 'No settled bets yet.' : 'No settled bets ' + state.day + '.'));
   list.forEach((b) => st.appendChild(betCard(b)));
   s.appendChild(st);
@@ -697,7 +681,7 @@ function renderResults(s) {
   const rows = byLeague('draftkings');
   if (!rows.length) lg.appendChild(el('p', 'empty', 'No results yet.'));
   rows.forEach(([k, a]) => lg.appendChild(leagueRow(k, a)));
-  for (const [name, txt] of [['wnba', 'off-season'], ['nfl', 'planned']]) {
+  for (const [name, txt] of [['ncaaf', 'No bets yet'], ['wnba', 'off-season'], ['nfl', 'planned']]) {
     if (rows.some(([k]) => k === name)) continue;
     const d = el('div', 'lrow dim'); const o = el('div', 'r1 r3'); o.append(el('span', '', name.toUpperCase()), el('span', '', txt), el('span')); d.appendChild(o); lg.appendChild(d);
   }
@@ -891,7 +875,6 @@ function renderDetail(s) {
 
 // ---- Alerts: no data source in the app yet; mockup shown with "not available yet" ----
 function renderAlerts(s) {
-  { const mt = modelTile(); if (mt) { mt.classList.add('solo'); s.appendChild(mt); } }
   const st = el('div', 'stack');
   const lt = el('h2', 'sub', 'Latest'); lt.style.cssText = 'margin:4px 0 0;font-size:13px;font-weight:600'; st.appendChild(lt);
   const n = el('div', 'note'); const nt = el('div', 'neg', 'Push notifications not available yet'); nt.style.cssText = 'font-weight:700;overflow-wrap:anywhere'; n.appendChild(nt); st.appendChild(n);
