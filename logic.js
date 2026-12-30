@@ -256,5 +256,11 @@ var ColaLogic = (function () {
   }
   // Team record text ("10-3", "9-4-1") from app_games/app_bets home_record/away_record; '' when missing, NULL or blank.
   function recordText(v) { return (typeof v === 'string' && v.trim()) ? v.trim() : ''; }
-  return { allRows, recordText, noForecastReason, nflVenueInfo, nflWeatherLines, nflInjuryLines, nflStarterLines, withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, settledBets, wonLost, awaiting, agg, totalOf, byVersion, byBetType, MIN_GRADED, GRACE_MIN };
+  // Model name shown (PO Dec 30): the short label (NFL1.0) first, the long name under it. No label (NULL, blank, or the
+  // view has no pricing_version_label column): the long name alone, as before. Both missing: title null.
+  function modelName(label, name) {
+    const l = recordText(label), n = recordText(name);
+    return l ? { title: l, desc: n || null } : { title: n || null, desc: null };
+  }
+  return { modelName, allRows, recordText, noForecastReason, nflVenueInfo, nflWeatherLines, nflInjuryLines, nflStarterLines, withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, settledBets, wonLost, awaiting, agg, totalOf, byVersion, byBetType, MIN_GRADED, GRACE_MIN };
 })();
