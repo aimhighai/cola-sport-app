@@ -318,13 +318,15 @@ function renderToday(s) {
   const todays = state.bets.filter((b) => inLeague(b) && ColaLogic.betDay(b) === 'today');
   const dkToday = todays.filter((b) => b.is_draftkings);
   const shown = todays.filter((b) => b.is_draftkings || nul(b.result));
-  // Today tile (PO Dec 18): Games, Bets, Open, Won, Lost. Bets = today's DraftKings bets; Open = not yet graded.
+  // Today tile (PO Dec 18): Games, Bets, Open, Won, Lost, and Push when there is one. Bets = today's DraftKings bets; Open = not yet graded.
   const sum = el('section', 'sumrow five');
   const cell = (k, v, cls) => { const d = el('div'); d.append(el('span', 'small', k)); if (v === null) d.appendChild(el('span', 'na', 'n/a')); else d.appendChild(el('span', 'big ' + (cls || ''), v)); return d; };
+  const wl = ColaLogic.wonLost(dkToday);
   let games = null;
   if (Array.isArray(state.games)) games = state.games.filter((g) => state.league === 'all' || g.league === state.league).reduce((a, g) => a + Number(g.games_today || 0), 0);
   sum.append(cell('Games', games), cell('Bets', dkToday.length, 'acctxt'), cell('Open', dkToday.filter((b) => nul(b.result)).length),
-    cell('Won', dkToday.filter((b) => b.result === 'win').length, 'pos'), cell('Lost', dkToday.filter((b) => b.result === 'loss').length, 'neg'));
+    cell('Won', wl.won, 'pos'), cell('Lost', wl.lost, 'neg'));
+  if (wl.push) sum.appendChild(cell('Push', wl.push));
   s.appendChild(sum);
   const dh = el('div', 'sechead'); dh.appendChild(el('h2', '', 'Data status')); s.appendChild(dh);
   s.appendChild(banners(true));
@@ -595,10 +597,10 @@ function renderBets(s) {
   s.appendChild(dayChips());
   const st = el('div', 'stack tight');
   const list = ColaLogic.settledBets(state.bets.filter(inLeague), state.day).slice().reverse();
-  // Won and Lost for the league and date selected, DraftKings bets only, as on the Today tile (PO Dec 30).
+  // Won, Lost and Push (only when there is one) for the league and date selected, DraftKings bets only, as on the Today tile (PO Dec 30).
   const wl = ColaLogic.wonLost(list);
   const sum = el('section', 'sumrow wl');
-  for (const [k, v, cls] of [['Won', wl.won, 'pos'], ['Lost', wl.lost, 'neg']]) { const d = el('div'); d.append(el('span', 'small', k), el('span', 'big ' + cls, v)); sum.appendChild(d); }
+  for (const [k, v, cls] of [['Won', wl.won, 'pos'], ['Lost', wl.lost, 'neg'], ...(wl.push ? [['Push', wl.push, '']] : [])]) { const d = el('div'); d.append(el('span', 'small', k), el('span', 'big ' + cls, v)); sum.appendChild(d); }
   s.appendChild(sum);
   if (!list.length) st.appendChild(el('p', 'empty', state.day === 'all' ? 'No settled bets yet.' : 'No settled bets ' + state.day + '.'));
   list.forEach((b) => st.appendChild(betCard(b)));
