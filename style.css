@@ -143,7 +143,7 @@ button{font:inherit;color:var(--fg);cursor:pointer}
 .gsearch{width:100%;font:inherit;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
 .gtile{cursor:pointer}.gtile .gbody[hidden]{display:none}.gtile .name::after{content:"\25BE";float:right;color:var(--mut);margin-left:8px}.gtile.open .name::after{content:"\25B4"}
 
-/* Results #182: three-column rows (name, profit, yield) and the By bet type groups with a bar toward 100 settled bets */
+/* Results #182: three-column rows (name, profit, yield) and the By bet type groups */
 .lrow .r1.r3{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr)}
 .lrow .r1.r3>*{min-width:0;overflow-wrap:anywhere}
 .tgroup{margin-top:12px;padding:12px;border-radius:12px;background:var(--note)}
@@ -157,9 +157,6 @@ button{font:inherit;color:var(--fg);cursor:pointer}
 .trow.l2{margin-top:8px;padding-left:14px}
 .trow.dim{color:var(--mut)}
 .tleague{border-top:1px solid var(--line);margin-top:10px;padding:8px 0 0 14px}
-.tbar{height:4px;border-radius:2px;background:var(--line);margin-top:6px;overflow:hidden}
-.tbar>div{height:100%;background:#6B7280}
-.tbar.lead>div{background:var(--acc)}
 .lrow.hd.tpad{padding:10px 12px 0}
 .sumrow.five{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);padding:12px 10px;gap:4px;text-align:center}
 .sumrow.five>div{align-items:center}
