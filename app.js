@@ -674,11 +674,10 @@ function betTypePanel(mode) {
   for (const g of ColaLogic.byBetType(ColaLogic.modeBets(mode, state.bets, state.offline || [], state.league), BANKROLL_USD)) {
     const box = el('div', 'tgroup');
     box.appendChild(typeRow(g.name, g.total, 0, 'No bets yet'));
-    for (const lg of g.leagues.filter(inLeague)) {
-      const lw = el('div', 'tleague');
-      lw.appendChild(typeRow(lg.league.toUpperCase(), lg.a, 1, 'No bets yet'));
-      if (lg.subs && lg.a.settled) lg.subs.forEach((sb) => lw.appendChild(typeRow(sb.name, sb.a, 2, 'No bets yet')));
-      box.appendChild(lw);
+    for (const block of ColaLogic.typeBlocks(g, state.league)) {
+      const rows = block.rows.map((r) => typeRow(r.name, r.a, r.level, 'No bets yet'));
+      if (!block.league) { box.append(...rows); continue; }
+      const lw = el('div', 'tleague'); lw.append(...rows); box.appendChild(lw);
     }
     p.appendChild(box);
   }
@@ -720,7 +719,23 @@ function modeTiles(mode) {
   return n ? [totalsTiles(off), el('div', 'small', n + ' of ' + mine.length + ' offline bets use a recalculated forecast.')] : [totalsTiles(off)];
 }
 
-// Results (#182): league chips, mode chips and one tile set (PO Dec 30), By league, By bet type. No money gate or model versions here.
+// By league section, shown under the All chip only.
+function leaguePanel(mode) {
+  const lg = el('section', 'panel');
+  lg.appendChild(el('h2', '', 'By league'));
+  lg.appendChild(tableHead('League'));
+  const rows = ColaLogic.leagueTotals(mode, state.results, state.offline || [], state.league, BANKROLL_USD);
+  if (!rows.length) lg.appendChild(el('p', 'empty', 'No results yet.'));
+  rows.forEach(([k, a]) => lg.appendChild(leagueRow(k, a)));
+  // A league with nothing to show still gets a dim line: NCAAF and NFL.
+  for (const [name, txt] of [['ncaaf', 'No bets yet'], ['nfl', 'planned']]) {
+    if (rows.some(([k]) => k === name)) continue;
+    const d = el('div', 'lrow dim'); const o = el('div', 'r1 r3'); o.append(el('span', '', name.toUpperCase()), el('span', '', mode === 'live' ? txt : 'No bets yet'), el('span')); d.appendChild(o); lg.appendChild(d);
+  }
+  return lg;
+}
+
+// Results (#182): league chips, mode chips and one tile set (PO Dec 30), By league (All only), By bet type. No money gate or model versions here.
 function renderResults(s) {
   s.appendChild(leagueChips());
   if (hasOffline()) s.appendChild(modeChips());   // without offline bets there is only Live
@@ -729,18 +744,7 @@ function renderResults(s) {
   const st = el('div', 'stack');
   const mode = hasOffline() ? state.mode : 'live';
   st.append(...modeTiles(mode));
-  const lg = el('section', 'panel');
-  lg.appendChild(el('h2', '', 'By league'));
-  lg.appendChild(tableHead('League'));
-  const rows = ColaLogic.leagueTotals(mode, state.results, state.offline || [], state.league, BANKROLL_USD);
-  if (!rows.length && state.league === 'all') lg.appendChild(el('p', 'empty', 'No results yet.'));
-  rows.forEach(([k, a]) => lg.appendChild(leagueRow(k, a)));
-  // A league with nothing to show still gets a dim line: NCAAF and NFL under All, or the league chip selected.
-  for (const [name, txt] of [['ncaaf', 'No bets yet'], ['nfl', 'planned']].concat(['nba', 'ncaab'].includes(state.league) ? [[state.league, 'No bets yet']] : [])) {
-    if (rows.some(([k]) => k === name) || !inLeague({ league: name })) continue;
-    const d = el('div', 'lrow dim'); const o = el('div', 'r1 r3'); o.append(el('span', '', name.toUpperCase()), el('span', '', mode === 'live' ? txt : 'No bets yet'), el('span')); d.appendChild(o); lg.appendChild(d);
-  }
-  st.appendChild(lg);
+  if (ColaLogic.byLeagueShown(state.league)) st.appendChild(leaguePanel(mode));
   st.appendChild(betTypePanel(mode));
   s.appendChild(st);
 }

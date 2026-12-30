@@ -405,4 +405,16 @@ t('app: Win % tile after Push on Results and Settled', () => {
   assert.match(app, /statTile\('Push', String\(pushes\)\), statTile\('Win %', ColaLogic\.winPct\(a\.wins, a\.losses\)\)/);
   assert.match(app, /statTile\('Push', String\(wl\.push\)\)\);\s+sum\.appendChild\(statTile\('Win %', ColaLogic\.winPct\(wl\.won, wl\.lost\)\)\)/);
 });
+t('one league chip: no league sub-rows and no By league section (PO Dec 30)', () => {
+  const b = (league, market, price) => ({ league, market, price, result: 'win', staked_units: 0.9, stake_frac: 0.01, is_draftkings: true, bet_kind: 'game_line' });
+  const groups = (league) => L.byBetType(L.modeBets('live', [b('nfl', 'spread', -110), b('nfl', 'moneyline', -150), b('nba', 'spread', -110)], [], league), 10000);
+  const names = (league) => JSON.stringify(Array.from(groups(league), (g) => Array.from(L.typeBlocks(g, league), (k) => Array.from(k.rows, (r) => r.name)).flat()));
+  assert.equal(names('nfl'), JSON.stringify([[], ['Favorites', 'Underdogs'], []]));
+  assert.equal(names('nba'), '[[],[],[]]');
+  assert.equal(names('all'), JSON.stringify([['NBA', 'NCAAB', 'NFL', 'NCAAF'], ['NBA', 'NCAAB', 'NFL', 'Favorites', 'Underdogs', 'NCAAF'], ['NFL', 'NCAAF', 'NBA']]));
+  assert.equal(L.byLeagueShown('nfl'), false);
+  assert.equal(L.byLeagueShown('all'), true);
+  assert.match(app, /if \(ColaLogic\.byLeagueShown\(state\.league\)\) st\.appendChild\(leaguePanel\(mode\)\)/);
+  assert.match(app, /ColaLogic\.typeBlocks\(g, state\.league\)/);
+});
 console.log(`PASS ${n} checks`);

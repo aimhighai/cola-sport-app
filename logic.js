@@ -130,6 +130,16 @@ var ColaLogic = (function () {
       return { market: t.market, name: t.name, total: done(total), leagues };
     });
   }
+  // With one league chip selected, per-league rows only repeat the totals (PO Dec 30): the By league section and the
+  // league sub-rows show under All only. Favorites and underdogs stay, directly under Moneyline.
+  const byLeagueShown = (league) => league === 'all';
+  // Rows under one byBetType group, as blocks. A block with a league name is that league's row, then its favorites/underdogs.
+  function typeBlocks(group, league) {
+    const all = byLeagueShown(league);
+    return group.leagues.filter(inChip(league)).map((lg) => ({ league: all ? lg.league : null,
+      rows: (all ? [{ name: lg.league.toUpperCase(), a: lg.a, level: 1 }] : []).concat(
+        lg.subs && lg.a.settled ? lg.subs.map((s) => ({ name: s.name, a: s.a, level: 2 })) : []) }));
+  }
   // Offline bets (app_offline_bets, PO Dec 30): replayed bets from before a league's first live bet. Kept apart from the
   // live bets. Only the newest season stored for each league is shown, so an older season never adds to this one.
   function offlineBets(rows) {
@@ -329,5 +339,5 @@ var ColaLogic = (function () {
     }
     return out.length ? out : null;
   }
-  return { winPct, offlineBets, offlineTotals, seasonTotals, modeBets, leagueTotals, modelName, ncaafRatingLines, allRows, recordText, noForecastReason, nflVenueInfo, nflWeatherLines, nflInjuryLines, nflStarterLines, withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, settledBets, wonLost, awaiting, agg, totalOf, byVersion, byBetType, MIN_GRADED, GRACE_MIN };
+  return { winPct, offlineBets, offlineTotals, seasonTotals, modeBets, leagueTotals, byLeagueShown, typeBlocks, modelName, ncaafRatingLines, allRows, recordText, noForecastReason, nflVenueInfo, nflWeatherLines, nflInjuryLines, nflStarterLines, withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, settledBets, wonLost, awaiting, agg, totalOf, byVersion, byBetType, MIN_GRADED, GRACE_MIN };
 })();
