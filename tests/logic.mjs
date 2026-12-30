@@ -299,4 +299,19 @@ t('wonLost: DraftKings wins and losses only', () => {
   assert.deepEqual([r.won, r.lost, r.push], [2, 1, 1]);
   assert.equal(L.wonLost([b('void'), b('push')]).push, 2);
 });
+{
+  const stub = Array.from({ length: 2345 }, (_, i) => ({ bet_id: i }));
+  const calls = [];
+  const page = async (from, to) => { calls.push([from, to]); return { data: stub.slice(from, to + 1), error: null }; };
+  const all = await L.allRows(page);
+  const exact = await L.allRows(async (from, to) => ({ data: stub.slice(0, 2000).slice(from, to + 1), error: null }));
+  const bad = await L.allRows(async (from) => (from ? { data: null, error: { message: 'boom' } } : { data: stub.slice(0, 1000), error: null }));
+  t('allRows: every row past the 1,000 cap, in order; an error on a later page is returned', () => {
+    assert.deepEqual(Array.from(all.data, (x) => x.bet_id), stub.map((x) => x.bet_id));
+    assert.deepEqual(calls, [[0, 999], [1000, 1999], [2000, 2999]]);
+    assert.equal(exact.data.length, 2000);
+    assert.equal(bad.error.message, 'boom');
+    assert.match(app, /ColaLogic\.allRows\(\(from, to\) => sb\.from\('app_bets'\)/);
+  });
+}
 console.log(`PASS ${n} checks`);

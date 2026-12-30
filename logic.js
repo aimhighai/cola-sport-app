@@ -37,6 +37,18 @@ var ColaLogic = (function () {
     const y = new Date(Date.parse(ptDay(t) + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10);
     return past.filter((b) => ptDay(b.tip_utc) === y);
   }
+  // Supabase returns at most 1,000 rows per request: read page after page until a short one. page(from, to) is one
+  // range() request; its order must be unique, or rows can repeat or drop between pages.
+  const PAGE_ROWS = 1000;
+  async function allRows(page) {
+    const data = [];
+    for (;;) {
+      const r = await page(data.length, data.length + PAGE_ROWS - 1);
+      if (r.error) return r;
+      data.push(...r.data);
+      if (r.data.length < PAGE_ROWS) return { data, error: null };
+    }
+  }
   // Won, lost and push DraftKings bets in a list (void counts as push, as in app_results): Settled and Today counts.
   function wonLost(bets) {
     const dk = bets.filter((b) => b.is_draftkings);
@@ -244,5 +256,5 @@ var ColaLogic = (function () {
   }
   // Team record text ("10-3", "9-4-1") from app_games/app_bets home_record/away_record; '' when missing, NULL or blank.
   function recordText(v) { return (typeof v === 'string' && v.trim()) ? v.trim() : ''; }
-  return { recordText, noForecastReason, nflVenueInfo, nflWeatherLines, nflInjuryLines, nflStarterLines, withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, settledBets, wonLost, awaiting, agg, totalOf, byVersion, byBetType, MIN_GRADED, GRACE_MIN };
+  return { allRows, recordText, noForecastReason, nflVenueInfo, nflWeatherLines, nflInjuryLines, nflStarterLines, withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, settledBets, wonLost, awaiting, agg, totalOf, byVersion, byBetType, MIN_GRADED, GRACE_MIN };
 })();
