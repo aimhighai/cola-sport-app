@@ -180,6 +180,30 @@ var ColaLogic = (function () {
       return [lg, mode === 'offline' ? o : Object.assign(seasonTotals(o, live), { pending: live.pending })];
     });
   }
+  // ---- Favorites (PO Dec 30): a model short name plus a bet type, e.g. NFL1.0|moneyline. The model implies the league.
+  // Live bets carry the name in pricing_version_label, offline bets in model_label. Props and unnamed models never match.
+  const FAV_MARKETS = ['moneyline', 'spread', 'total'];
+  const modelOf = (b) => recordText(b.pricing_version_label) || recordText(b.model_label);
+  const favKey = (label, market) => (recordText(label) && FAV_MARKETS.includes(market) ? recordText(label) + '|' + market : null);
+  const betFavKey = (b) => (b.bet_kind === 'prop' ? null : favKey(modelOf(b), b.market));
+  function parseFavorites(text) {
+    let x;
+    try { x = JSON.parse(text); } catch (e) { return []; }
+    return Array.isArray(x) ? x.filter((k) => typeof k === 'string') : [];
+  }
+  const toggleFavorite = (favs, key) => (favs.includes(key) ? favs.filter((k) => k !== key) : favs.concat(key));
+  const favoriteBets = (bets, favs) => bets.filter((b) => favs.includes(betFavKey(b)));
+  const gameLines = (bets, league, market) => bets.filter((b) => b.is_draftkings && b.bet_kind === 'game_line' && b.league === league && b.market === market);
+  // Model names behind one Results row (one league, one bet type). One name: the row takes the star; more: a row each.
+  const rowModels = (bets, league, market) => [...new Set(gameLines(bets, league, market).map(modelOf).filter(Boolean))].sort();
+  function modelTotals(bets, league, market, label, bankroll) {
+    const a = tally();
+    gameLines(bets, league, market).filter((b) => modelOf(b) === label && SETTLED.includes(b.result)).forEach((b) => addBet(a, b, bankroll));
+    return done(a);
+  }
+  // Settled model filter (PO Dec 30): the model names among one league's bets, and the bets of one of them ('all' = no filter).
+  const modelNames = (bets) => [...new Set(bets.map(modelOf).filter(Boolean))].sort();
+  const modelFilter = (bets, model) => (model === 'all' ? bets : bets.filter((b) => modelOf(b) === model));
   // ---- Injury figures (#96 wording, #97 per player). Built only from the stored prediction inputs, so they follow
   // whatever values the model stored. One player's effect on the HOME margin = b x weight x usual_min x value,
   // minus for a home player, plus for an away player (same rule as av_game_features / build_row).
@@ -339,5 +363,5 @@ var ColaLogic = (function () {
     }
     return out.length ? out : null;
   }
-  return { winPct, offlineBets, offlineTotals, seasonTotals, modeBets, leagueTotals, byLeagueShown, typeBlocks, modelName, ncaafRatingLines, allRows, recordText, noForecastReason, nflVenueInfo, nflWeatherLines, nflInjuryLines, nflStarterLines, withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, settledBets, wonLost, awaiting, agg, totalOf, byVersion, byBetType, MIN_GRADED, GRACE_MIN };
+  return { favKey, betFavKey, parseFavorites, toggleFavorite, favoriteBets, rowModels, modelTotals, modelNames, modelFilter, winPct, offlineBets, offlineTotals, seasonTotals, modeBets, leagueTotals, byLeagueShown, typeBlocks, modelName, ncaafRatingLines, allRows, recordText, noForecastReason, nflVenueInfo, nflWeatherLines, nflInjuryLines, nflStarterLines, withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, settledBets, wonLost, awaiting, agg, totalOf, byVersion, byBetType, MIN_GRADED, GRACE_MIN };
 })();

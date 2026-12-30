@@ -348,7 +348,7 @@ t('offline and season totals: live kept apart, voids not counted as pushes', () 
 t('app: offline rows paged, never in live state, not on Settled', () => {
   assert.match(app, /ColaLogic\.allRows\(\(from, to\) => sb\.from\('app_offline_bets'\)/);
   assert.ok(!/offline/i.test(/function dayChips[\s\S]*?function renderBets[\s\S]*?\r?\n}\r?\n/.exec(app)[0]));
-  const src = app.replace(/ColaLogic\.modeBets\(mode, state\.bets, state\.offline \|\| \[\], state\.league\)/, ''); // read-only breakdown rows
+  const src = app.replace(/ColaLogic\.modeBets\((mode|'combined'), state\.bets, state\.offline \|\| \[\], state\.league\)/g, ''); // read-only breakdown rows
   assert.ok(!/state\.bets[^\n]*state\.offline|state\.offline[^\n]*state\.bets/.test(src));
 });
 t('app: Results shows one tile set by mode, Live by default, no stacked sections (PO Dec 30)', () => {
@@ -416,5 +416,55 @@ t('one league chip: no league sub-rows and no By league section (PO Dec 30)', ()
   assert.equal(L.byLeagueShown('all'), true);
   assert.match(app, /if \(ColaLogic\.byLeagueShown\(state\.league\)\) st\.appendChild\(leaguePanel\(mode\)\)/);
   assert.match(app, /ColaLogic\.typeBlocks\(g, state\.league\)/);
+});
+// PO Dec 30: favorites = model short name + bet type
+const fb = (id, label, market, result, o = {}) => ({ bet_id: id, pricing_version_label: label, market, result, is_draftkings: true, bet_kind: 'game_line', league: 'nfl', staked_units: result === 'win' ? 0.9 : result === 'loss' ? -1 : 0, stake_frac: 0.01, ...o });
+const favs = ['NFL1.0|moneyline', 'NBA1.0|total'];
+const favList = [fb(1, 'NFL1.0', 'moneyline', 'win'), fb(2, 'NFL1.0', 'spread', 'win'), fb(3, 'NFL1.1', 'moneyline', 'loss'), fb(4, 'NBA1.0', 'total', 'loss', { league: 'nba' }),
+  fb(5, 'NBA1.0', 'moneyline', 'win', { league: 'nba' }), fb(6, null, 'moneyline', 'win'), fb(7, 'NFL1.0', 'moneyline', 'win', { bet_kind: 'prop' }), fb(8, 'NFL1.0', 'moneyline', 'push'), fb(9, 'NFL1.0', 'moneyline', null)];
+const ids = (rows) => JSON.stringify(Array.from(rows, (b) => b.bet_id));
+t('favorites: model and bet type must both match; props and unnamed models never do', () => {
+  assert.equal(ids(L.favoriteBets(favList, favs)), '[1,4,8,9]');
+  assert.equal(ids(L.favoriteBets(favList, [])), '[]');
+  assert.equal(L.betFavKey({ model_label: 'NFL1.0', market: 'spread' }), 'NFL1.0|spread'); // offline rows
+  assert.equal(L.favKey('NFL1.0', 'player_points'), null);
+  assert.equal(L.favKey(' ', 'spread'), null);
+});
+t('favorites: Settled counts and Win % follow the filtered set', () => {
+  const w = L.wonLost(L.favoriteBets(favList, favs));
+  assert.deepEqual([w.won, w.lost, w.push, L.winPct(w.won, w.lost)], [1, 1, 1, '50.0%']);
+});
+t('favorites: toggle on and off, stored text read back, bad text is empty', () => {
+  const on = L.toggleFavorite([], 'NFL1.0|moneyline');
+  assert.equal(JSON.stringify(on), '["NFL1.0|moneyline"]');
+  assert.equal(JSON.stringify(L.toggleFavorite(on, 'NFL1.0|moneyline')), '[]');
+  assert.equal(JSON.stringify(L.parseFavorites(JSON.stringify(on))), JSON.stringify(on));
+  for (const bad of [null, '', 'x', '{}', '[1,null]']) assert.equal(L.parseFavorites(bad).length, 0);
+});
+t('favorites: Results row models and per-model totals', () => {
+  assert.equal(JSON.stringify(L.rowModels(favList, 'nfl', 'moneyline')), '["NFL1.0","NFL1.1"]');
+  assert.equal(JSON.stringify(L.rowModels(favList, 'nba', 'total')), '["NBA1.0"]');
+  assert.equal(L.rowModels(favList, 'ncaaf', 'total').length, 0);
+  const a = L.modelTotals(favList, 'nfl', 'moneyline', 'NFL1.0', 10000);
+  assert.deepEqual([a.settled, a.wins, a.pushes, Math.round(a.profitUsd), a.stakedUsd], [2, 1, 1, 90, 200]);
+});
+const nfl = favList.filter((b) => b.league === 'nfl');
+t('model filter: names in the league, one model or all, combined with favorites', () => {
+  assert.equal(JSON.stringify(L.modelNames(nfl)), '["NFL1.0","NFL1.1"]');
+  assert.equal(ids(L.modelFilter(nfl, 'all')), ids(nfl));
+  assert.equal(ids(L.modelFilter(nfl, 'NFL1.1')), '[3]');
+  assert.equal(ids(L.favoriteBets(L.modelFilter(nfl, 'NFL1.0'), favs)), '[1,8,9]');
+  assert.equal(ids(L.favoriteBets(L.modelFilter(nfl, 'NFL1.1'), favs)), '[]');
+  const w = L.wonLost(L.modelFilter(nfl, 'NFL1.1'));
+  assert.deepEqual([w.won, w.lost, w.push], [0, 1, 0]);
+});
+t('app: favorites stay on the phone, filter Today and Settled; model chips only with one league', () => {
+  assert.match(app, /localStorage\.setItem\(FAV_KEY/);
+  assert.ok(!/from\('[a-z_]*fav/i.test(app));
+  assert.match(app, /const todays = favFilter\(/);
+  assert.match(app, /const list = favFilter\(ColaLogic\.modelFilter\(ColaLogic\.settledBets\(/);
+  assert.match(app, /b\.disabled = !state\.favs\.length/);
+  assert.match(app, /const models = state\.league === 'all' \? \[\]/);
+  assert.match(app, /model: 'all'/);
 });
 console.log(`PASS ${n} checks`);
