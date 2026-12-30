@@ -282,4 +282,26 @@ t('app: both tiles use matchupEl', () => assert.equal((app.match(/matchupEl\(/g)
 t('app: every Supabase request has a time limit', () => { assert.match(app, /global: \{ fetch: timedFetch \}/); assert.match(app, /ac\.abort\(e\)/); });
 t('app: start draws a loading line before the first network wait', () => assert.match(app, /async function start\(\) \{\s*showLoading\(\);/));
 t('app: games load after the first draw, a failed refresh keeps the data', () => { assert.match(app, /if \(first\) render\(\);\s*await Promise\.all\(\[loadGames\(\), loadReminders\(\)\]\)/); assert.match(app, /state\.loadErr = e\.message; redraw\(\)/); });
+// PO Dec 30: NCAAF chip and tile, Settled date buttons
+t('NCAAF: chip after NFL, football unit, model tile, by-bet-type from first bet', () => {
+  const app = readFileSync(new URL('app.js', root), 'utf8');
+  assert.match(app, /\['all', 'nfl', 'ncaaf',/);
+  assert.match(app, /const rUnit = isFootball\(lg\)/);
+  assert.ok(L.tileVisible('ncaaf') && L.modelTile('ncaaf', null, null).what);
+  const none = L.byBetType([], 10000);
+  assert.ok(none.every((g) => !g.leagues.some((x) => x.league === 'ncaaf')));
+  const one = L.byBetType([{ is_draftkings: true, bet_kind: 'game_line', result: 'win', league: 'ncaaf', market: 'spread', staked_units: 0.9, stake_frac: 0.01 }], 10000);
+  assert.deepEqual(Array.from(one[0].leagues, (x) => x.league), ['nba', 'ncaab', 'nfl', 'ncaaf']);
+});
+t('settledBets: all / today (graded only) / yesterday, Pacific dates, with clock change', () => {
+  const at = T('2026-12-12T18:00:00Z');
+  const b = (id, tip_utc, result) => ({ id, tip_utc, result });
+  const bets = [b(1, '2026-12-10T20:00:00Z', 'win'), b(2, '2026-12-12T03:00:00Z', null), b(3, '2026-12-12T16:00:00Z', 'loss'), b(4, '2026-12-12T23:00:00Z', null)];
+  const ids = (d) => Array.from(L.settledBets(bets, d, at), (x) => x.id);
+  assert.deepEqual(ids('all'), [1, 2]);
+  assert.deepEqual(ids('today'), [3]);
+  assert.deepEqual(ids('yesterday'), [2]);
+  // 00:30 PT on Nov 2, the day after the 25 hour day
+  assert.equal(L.settledBets([b(5, '2026-11-01T20:00:00Z', 'win')], 'yesterday', T('2026-11-02T08:30:00Z')).length, 1);
+});
 console.log(`PASS ${n} checks`);

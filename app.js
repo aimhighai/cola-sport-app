@@ -140,12 +140,13 @@ function kv(k, v, cls) {
 }
 function col(gap) { const d = el('div'); d.style.cssText = 'display:flex;flex-direction:column;gap:' + (gap || '2px'); return d; }
 
-let state = { tab: 'today', league: 'all', bets: [], lineNow: {}, injuries: {}, results: [], fresh: [], detail: null, games: null, gm: null, gq: '', reminders: [], remindersErr: false, remOpen: {}, gOpen: {}, loadedAt: null, loadErr: null, gamesLoading: true };
+let state = { tab: 'today', league: 'all', bets: [], lineNow: {}, injuries: {}, results: [], fresh: [], detail: null, games: null, gm: null, gq: '', day: 'all', reminders: [], remindersErr: false, remOpen: {}, gOpen: {}, loadedAt: null, loadErr: null, gamesLoading: true };
 let timer = null, refreshTimer = null, refreshing = null;
 // Portrait only: manifest "orientation" covers the installed app; the runtime lock covers the rest (Android Chrome
 // accepts it in standalone/fullscreen; a rejection in a plain tab is ignored).
 try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('portrait').catch(() => {}); } catch (e) { /* unsupported */ }
-const LEAGUES = ['nba', 'ncaab', 'wnba', 'nfl'];
+const LEAGUES = ['nba', 'ncaab', 'wnba', 'nfl', 'ncaaf'];
+const isFootball = (lg) => lg === 'nfl' || lg === 'ncaaf';
 // Bet status per league comes from app_freshness.bet_selection: 'live' | 'paused' | 'off-season'.
 function betStatus(f) {
   if (f.bet_selection === 'live') return 'betting live';
@@ -298,9 +299,9 @@ function appHeader() {
 function leagueChips() {
   const n = el('nav', 'chips'); n.setAttribute('aria-label', 'Leagues');
   const extra = [...new Set(state.bets.map((b) => b.league))].filter((x) => !LEAGUES.includes(x));
-  for (const lg of ['all', 'nfl', ...LEAGUES.filter((x) => x !== 'nfl'), ...extra]) {   // All, then NFL (PO Dec 18)
+  for (const lg of ['all', 'nfl', 'ncaaf', ...LEAGUES.filter((x) => !isFootball(x)), ...extra]) {   // All, NFL (PO Dec 18), NCAAF (PO Dec 30)
     const b = el('button', 'chip' + (state.league === lg ? ' on' : ''));
-    if (lg !== 'all') b.appendChild(icon(lg === 'nfl' ? 'football' : 'basketball', 16));
+    if (lg !== 'all') b.appendChild(icon(isFootball(lg) ? 'football' : 'basketball', 16));
     b.appendChild(el('span', null, lg === 'all' ? 'All' : lg.toUpperCase()));
     b.type = 'button';
     b.addEventListener('click', () => { state.league = lg; render(); });
@@ -387,9 +388,9 @@ function gameModelBlock(g, opts) {
     if (nm) mv.textContent = nm; else mv.appendChild(naSpan());
     mh.append(gHead('Model'), mv); b.appendChild(mh);
   }
-  // Unit of the stored rating: points per 100 possessions for basketball, points per game for NFL (config.py LeagueModel rating_unit 'points_per_game'; ratings.py POINTS_UNIT).
-  const rUnit = lg === 'nfl' ? 'points per game' : 'per 100 possessions';
-  const rt = (side, name, off, def, net, pace) => (isNum(off) && isNum(def) ? name + ' scores ' + fmtNum(off, 1) + ', allows ' + fmtNum(def, 1) + ' ' + rUnit + (isNum(net) ? ' (net ' + fmtSigned(net, 1) + ')' : '') + (isNum(pace) && lg !== 'nfl' ? ', pace ' + fmtNum(pace, 1) : '') : null);
+  // Unit of the stored rating: points per 100 possessions for basketball, points per game for NFL and NCAAF (config.py LeagueModel rating_unit 'points_per_game'; ratings.py POINTS_UNIT).
+  const rUnit = isFootball(lg) ? 'points per game' : 'per 100 possessions';
+  const rt = (side, name, off, def, net, pace) => (isNum(off) && isNum(def) ? name + ' scores ' + fmtNum(off, 1) + ', allows ' + fmtNum(def, 1) + ' ' + rUnit + (isNum(net) ? ' (net ' + fmtSigned(net, 1) + ')' : '') + (isNum(pace) && !isFootball(lg) ? ', pace ' + fmtNum(pace, 1) : '') : null);
   const hr = rt('home', g.home_name || 'Home', g.home_off_rtg, g.home_def_rtg, g.home_net_rtg, g.home_pace);
   const ar = rt('away', g.away_name || 'Away', g.away_off_rtg, g.away_def_rtg, g.away_net_rtg, g.away_pace);
   // One team per line (PO issue 137).
@@ -597,11 +598,23 @@ function renderGames(s) {
   fill();
 }
 
+// Settled date buttons (PO Dec 30); they combine with the league chip.
+function dayChips() {
+  const n = el('nav', 'chips'); n.setAttribute('aria-label', 'Dates');
+  for (const [k, label] of [['all', 'All dates'], ['today', 'Today'], ['yesterday', 'Yesterday']]) {
+    const b = el('button', 'chip' + (state.day === k ? ' on' : ''), label);
+    b.type = 'button'; b.setAttribute('aria-pressed', state.day === k ? 'true' : 'false');
+    b.addEventListener('click', () => { state.day = k; render(); });
+    n.appendChild(b);
+  }
+  return n;
+}
 function renderBets(s) {
   s.appendChild(leagueChips());
+  s.appendChild(dayChips());
   const st = el('div', 'stack tight');
-  const list = state.bets.filter((b) => inLeague(b) && ColaLogic.betDay(b) === 'past').slice().reverse();
-  if (!list.length) st.appendChild(el('p', 'empty', 'No settled bets yet.'));
+  const list = ColaLogic.settledBets(state.bets.filter(inLeague), state.day).slice().reverse();
+  if (!list.length) st.appendChild(el('p', 'empty', state.day === 'all' ? 'No settled bets yet.' : 'No settled bets ' + state.day + '.'));
   list.forEach((b) => st.appendChild(betCard(b)));
   s.appendChild(st);
 }
@@ -901,8 +914,7 @@ function renderAlerts(s) {
 const TABS = [['today', 'Today'], ['games', 'Games'], ['settled', 'Settled'], ['results', 'Results'], ['alerts', 'Alerts']];
 function renderTabs() {
   const n = $('tabs'); n.replaceChildren(); n.className = 'navbar';
-  const open = state.detail !== null ? state.bets.find((x) => x.bet_id === state.detail) : null;
-  const active = state.detail !== null ? (open && ColaLogic.betDay(open) === 'today' ? 'today' : 'settled') : state.tab;
+  const active = state.tab; // bet detail keeps the tab it was opened from
   for (const [k, label] of TABS) {
     const b = el('button', k === active ? 'on' : ''); b.type = 'button';
     b.append(icon(k), document.createTextNode(label));

@@ -26,6 +26,17 @@ var ColaLogic = (function () {
   }
   // Ungraded bet on an earlier Pacific date: shown in Settled as 'Awaiting result'.
   const awaiting = (b, now) => nul(b.result) && betDay(b, now) === 'past';
+  // Settled tab date buttons (PO Dec 30), Pacific tip date. 'all' = the tab's usual list (earlier days). 'today' = bets on
+  // today's games already graded (ungraded ones stay on Today only). 'yesterday' = the previous Pacific date.
+  function settledBets(bets, day, now) {
+    const t = nul(now) ? Date.now() : now;
+    if (day === 'today') return bets.filter((b) => !nul(b.result) && betDay(b, t) === 'today');
+    const past = bets.filter((b) => betDay(b, t) === 'past');
+    if (day !== 'yesterday') return past;
+    // calendar arithmetic on the date string, so a 23 or 25 hour day (clock change) cannot skip or repeat a date
+    const y = new Date(Date.parse(ptDay(t) + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10);
+    return past.filter((b) => ptDay(b.tip_utc) === y);
+  }
   // Results totals from app_results rows of one scope: sum of the per-league rows only (the roll-up rows with
   // league 'all' repeat the same bets once per bet_kind and once overall, so adding them would double count).
   function agg(rows) {
@@ -60,9 +71,9 @@ var ColaLogic = (function () {
   // as the tiles (#177). Profit $ = staked_units x (bankroll / 100); staked $ = stake_frac x bankroll; yield = profit / staked.
   // Fixed rows per group so an empty one shows "No bets yet"; over/under NCAAB only when it has bets; other leagues with bets are added.
   const BET_TYPES = [
-    { market: 'spread', name: 'Spreads', leagues: ['nba', 'ncaab', 'nfl'], optional: [] },
-    { market: 'moneyline', name: 'Moneyline', leagues: ['nba', 'ncaab', 'nfl'], optional: [], favDog: true },
-    { market: 'total', name: 'Over/under', leagues: ['nfl', 'nba', 'ncaab'], optional: ['ncaab'] },
+    { market: 'spread', name: 'Spreads', leagues: ['nba', 'ncaab', 'nfl', 'ncaaf'], optional: ['ncaaf'] },
+    { market: 'moneyline', name: 'Moneyline', leagues: ['nba', 'ncaab', 'nfl', 'ncaaf'], optional: ['ncaaf'], favDog: true },
+    { market: 'total', name: 'Over/under', leagues: ['nfl', 'ncaaf', 'nba', 'ncaab'], optional: ['ncaaf', 'ncaab'] },
   ];
   const SETTLED = ['win', 'loss', 'push'];
   function tally() { return { settled: 0, wins: 0, losses: 0, pushes: 0, profitUsd: 0, stakedUsd: 0 }; }
@@ -226,12 +237,14 @@ var ColaLogic = (function () {
       example: "Total line is 41.5. The raw forecast is 45.0 points. Forecast wind is 18 mph, so 3.9 points come off. The home quarterback is questionable (39% chance he misses) and his measured value is 6.0 points, so 0.39 x 6.0 = 2.3 more come off, leaving 38.8. That is a 58% chance of the Under. DraftKings offers the Under at -120, which implies 55%, so the expected profit is 6.1%. Both limits are met: the bet is placed." },
     "nfl-5w": { name: "NFL – Elo + team EPA + usual starting quarterback out + weather on the total", what: "Every team has an Elo rating, which rises after wins and falls after losses, plus an offence and defence rating from expected points added per play (adjusted for the opponent, with recent games counting more). Elo and those ratings together give the expected margin, with the home-field edge in the Elo part. A team's main quarterback is the one with the most starts this season. If he is out, points come off that team's expected score, even when the backup is already listed as the starter. If the listed starter is only questionable, 39% of his points come off. A quarterback's points are how much more his team scored with him than without him, and never less than 4. The backup's own value is never used. A quarterback who has already missed his team's recent games counts for less, since the team is used to playing without him. For totals, forecast wind of 11 mph or more lowers the expected total by 3.7 to 6.6 points, and rain of 3 mm or more by 6.7 points (outdoor games only). Margins and totals become win chances with the usual spread of NFL results. A bet is placed only when our chance is at least 54% and the expected profit at the DraftKings price is at least 3%. NFL bets can be moneyline, spread or total.",
       example: "Total line is 41.5. The raw forecast is 45.0 points. Forecast wind is 18 mph, so 3.9 points come off. The home quarterback is questionable (39% chance he misses) and his measured value is 6.0 points, so 0.39 x 6.0 = 2.3 more come off, leaving 38.8. That is a 58% chance of the Under. DraftKings offers the Under at -120, which implies 55%, so the expected profit is 6.1%. Both limits are met: the bet is placed." },
+    "ncaaf-1": { name: "NCAAF – Elo + team EPA + quarterback", what: "Every team has an Elo rating, which rises after wins and falls after losses; lower-division (FCS) teams start lower than top-division (FBS) teams. Team expected points added per play and a quarterback term adjust the expected margin. Totals come from a points rating of each team. Injury reports are not used. Margins and totals become win chances with the usual spread of college football results. A bet is placed only when our chance is at least 54% and the expected profit at the DraftKings price is at least 3%.",
+      example: "Our chance for the home team is 62%. DraftKings offers it at -140, which implies 58%, so the expected profit is 6.3%. Both limits are met: the bet is placed." },
     "wnba-ratings": { name: "WNBA - ratings, forecasts only (no bets)", what: "A rating for every team is built from the games played so far: points scored and allowed per 100 possessions, and pace. Those give an expected score for each side, a home-court edge is added, and the gap is the expected margin. Injuries are not used. The margin becomes a win chance using the usual spread of WNBA results, about 10.5 points. WNBA forecasts are shown but no WNBA bets are placed; betting is not switched on for this league.",
       example: "Ratings say the home team wins by 3.0 points, which is a 61% chance of a home win." }
   };
   // Version the next forecast uses; shown when today's slate carries no forecast for the league.
-  const CURRENT_MODEL = { nba: 'nba-3', ncaab: 'ncaab-2', nfl: 'nfl-5w', wnba: 'wnba-ratings' };
-  const TILE_LEAGUES = ['nba', 'ncaab', 'nfl', 'wnba'];
+  const CURRENT_MODEL = { nba: 'nba-3', ncaab: 'ncaab-2', nfl: 'nfl-5w', ncaaf: 'ncaaf-1', wnba: 'wnba-ratings' };
+  const TILE_LEAGUES = ['nba', 'ncaab', 'nfl', 'ncaaf', 'wnba'];
   // The tile shows for a single league only (never ALL), on every tab. Name comes from the live forecast/bet row; the text is
   // keyed by model version id, so a version with no entry shows its name only.
   const tileVisible = (league) => TILE_LEAGUES.includes(league);
@@ -254,5 +267,5 @@ var ColaLogic = (function () {
   }
   // Team record text ("10-3", "9-4-1") from app_games/app_bets home_record/away_record; '' when missing, NULL or blank.
   function recordText(v) { return (typeof v === 'string' && v.trim()) ? v.trim() : ''; }
-  return { recordText, noForecastReason, MODEL_INFO, CURRENT_MODEL, tileVisible, modelTile, nflVenueInfo, nflWeatherLines, nflInjuryLines, nflStarterLines, withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, awaiting, agg, totalOf, byVersion, byBetType, MIN_GRADED, GRACE_MIN };
+  return { recordText, noForecastReason, MODEL_INFO, CURRENT_MODEL, tileVisible, modelTile, nflVenueInfo, nflWeatherLines, nflInjuryLines, nflStarterLines, withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, settledBets, awaiting, agg, totalOf, byVersion, byBetType, MIN_GRADED, GRACE_MIN };
 })();
