@@ -323,4 +323,11 @@ t('wonLost: DraftKings wins and losses only', () => {
     assert.match(app, /ColaLogic\.allRows\(\(from, to\) => sb\.from\('app_bets'\)/);
   });
 }
+// NCAAF team ratings in the bet detail
+const nr = (i) => Array.from(L.ncaafRatingLines(i, 'Kentucky', 'Penn State') || []);
+t('ncaaf stored before per-team values: Elo chance, EPA gap, quarterbacks', () => assert.deepEqual(nr({ p_elo: 0.4, epa_gap: -0.05, qb_points: -1.23, expected_home_qb: 1 }),
+  ['Strength rating alone: Penn State win chance 60.0%.', 'Team EPA per play: Penn State ahead by 0.050.', 'Quarterbacks: 1.2 pts toward Penn State.']));
+t('ncaaf per-team values', () => assert.deepEqual(nr({ home_elo: 1601.4, away_elo: 1710, elo_as_of: '2026-12-29', p_elo: 0.4, epa_gap: -0.05, home_epa_off: 0.02, home_epa_def: -0.01, away_epa_off: 0.1, away_epa_def: -0.05, qb_points: 0, expected_home_qb_name: 'A One', expected_away_qb_name: 'B Two' }),
+  ['Strength rating: home 1601, away 1710 (higher is stronger). As of 2026-12-29.', 'Kentucky EPA per play: offence +0.020, allows -0.010.', 'Penn State EPA per play: offence +0.100, allows -0.050.', 'Quarterbacks expected: A One (Kentucky), B Two (Penn State). No change to the margin.']));
+t('ncaaf nothing stored: null', () => assert.equal(L.ncaafRatingLines({ live: true }, 'a', 'b'), null));
 console.log(`PASS ${n} checks`);

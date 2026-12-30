@@ -715,6 +715,7 @@ const isNum = (v) => v !== null && v !== undefined && v !== '' && Number.isFinit
 // Returns an array of short lines, or null. Team rating keys come from the ratings-v1 inputs.
 function ratingsLines(inp, b) {
   if (!inp) return null;
+  if (String(b.league || '').toLowerCase() === 'ncaaf') return ColaLogic.ncaafRatingLines(inp, shortTeam(b.home_name, 'ncaaf') || 'home', shortTeam(b.away_name, 'ncaaf') || 'away');
   const team = (t) => t && isNum(t.off_rtg) && isNum(t.def_rtg) && isNum(t.pace)
     ? 'scores ' + fmtNum(t.off_rtg, 1) + ', allows ' + fmtNum(t.def_rtg, 1) + ' per 100 possessions (net ' + fmtSigned(Number(t.off_rtg) - Number(t.def_rtg), 1) + '), pace ' + fmtNum(t.pace, 1) : null;
   const h = team(inp.home), a = team(inp.away);
