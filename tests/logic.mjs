@@ -278,7 +278,7 @@ t('settledBets: all / today (graded only) / yesterday, Pacific dates, with clock
   const b = (id, tip_utc, result) => ({ id, tip_utc, result });
   const bets = [b(1, '2026-12-10T20:00:00Z', 'win'), b(2, '2026-12-12T03:00:00Z', null), b(3, '2026-12-12T16:00:00Z', 'loss'), b(4, '2026-12-12T23:00:00Z', null)];
   const ids = (d) => Array.from(L.settledBets(bets, d, at), (x) => x.id);
-  assert.deepEqual(ids('all'), [1, 2]);
+  assert.deepEqual(ids('all'), [1, 2, 3]); // today's graded bet counts, ungraded one does not
   assert.deepEqual(ids('today'), [3]);
   assert.deepEqual(ids('yesterday'), [2]);
   // 00:30 PT on Nov 2, the day after the 25 hour day
@@ -296,6 +296,7 @@ t('PO Dec 30: no WNBA chip, row or status, no model tile on any tab, chip rows h
 t('wonLost: DraftKings wins and losses only', () => {
   const b = (result, is_draftkings = true) => ({ result, is_draftkings });
   const r = L.wonLost([b('win'), b('win'), b('loss'), b('push'), b(null), b('win', false), b('loss', false)]);
-  assert.deepEqual([r.won, r.lost], [2, 1]);
+  assert.deepEqual([r.won, r.lost, r.push], [2, 1, 1]);
+  assert.equal(L.wonLost([b('void'), b('push')]).push, 2);
 });
 console.log(`PASS ${n} checks`);

@@ -26,21 +26,22 @@ var ColaLogic = (function () {
   }
   // Ungraded bet on an earlier Pacific date: shown in Settled as 'Awaiting result'.
   const awaiting = (b, now) => nul(b.result) && betDay(b, now) === 'past';
-  // Settled tab date buttons (PO Dec 30), Pacific tip date. 'all' = the tab's usual list (earlier days). 'today' = bets on
-  // today's games already graded (ungraded ones stay on Today only). 'yesterday' = the previous Pacific date.
+  // Settled tab date buttons (PO Dec 30), Pacific tip date. 'all' = earlier days plus today's graded bets, so the
+  // count matches Results. 'today' = today's graded bets only (ungraded ones stay on Today). 'yesterday' = the previous Pacific date.
   function settledBets(bets, day, now) {
     const t = nul(now) ? Date.now() : now;
     if (day === 'today') return bets.filter((b) => !nul(b.result) && betDay(b, t) === 'today');
+    if (day !== 'yesterday') return bets.filter((b) => { const d = betDay(b, t); return d === 'past' || (d === 'today' && !nul(b.result)); });
     const past = bets.filter((b) => betDay(b, t) === 'past');
-    if (day !== 'yesterday') return past;
     // calendar arithmetic on the date string, so a 23 or 25 hour day (clock change) cannot skip or repeat a date
     const y = new Date(Date.parse(ptDay(t) + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10);
     return past.filter((b) => ptDay(b.tip_utc) === y);
   }
-  // Won and lost DraftKings bets in a list (Settled tab count, same rule as the Today tile).
+  // Won, lost and push DraftKings bets in a list (void counts as push, as in app_results): Settled and Today counts.
   function wonLost(bets) {
     const dk = bets.filter((b) => b.is_draftkings);
-    return { won: dk.filter((b) => b.result === 'win').length, lost: dk.filter((b) => b.result === 'loss').length };
+    return { won: dk.filter((b) => b.result === 'win').length, lost: dk.filter((b) => b.result === 'loss').length,
+      push: dk.filter((b) => b.result === 'push' || b.result === 'void').length };
   }
   // Results totals from app_results rows of one scope: sum of the per-league rows only (the roll-up rows with
   // league 'all' repeat the same bets once per bet_kind and once overall, so adding them would double count).
