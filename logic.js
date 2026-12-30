@@ -55,6 +55,8 @@ var ColaLogic = (function () {
     return { won: dk.filter((b) => b.result === 'win').length, lost: dk.filter((b) => b.result === 'loss').length,
       push: dk.filter((b) => b.result === 'push' || b.result === 'void').length };
   }
+  // Win % = wins / (wins + losses), pushes left out (PO Dec 30). A dash when nothing was won or lost.
+  function winPct(wins, losses) { return wins + losses ? (100 * wins / (wins + losses)).toFixed(1) + '%' : '\u2013'; }
   // Results totals from app_results rows of one scope: sum of the per-league rows only (the roll-up rows with
   // league 'all' repeat the same bets once per bet_kind and once overall, so adding them would double count).
   function agg(rows) {
@@ -150,6 +152,25 @@ var ColaLogic = (function () {
     return done(a);
   }
   const totalOf = (results, scope) => agg(results.filter((r) => r.scope === scope && r.league !== 'all'));
+  // Results breakdowns follow the mode and league chip like the tiles (PO Dec 30): Live = live only, Offline =
+  // app_offline_bets only, Combined 2026 = both added together. league is a chip value, 'all' for every league.
+  const inChip = (league) => (x) => league === 'all' || x.league === league;
+  function modeBets(mode, live, offline, league) {
+    const rows = mode === 'offline' ? offline : mode === 'combined' ? live.concat(offline) : live;
+    return rows.filter(inChip(league));
+  }
+  // By league rows as [league, totals]. Live totals come from app_results (DraftKings), as the tiles do.
+  function leagueTotals(mode, results, offline, league, bankroll) {
+    const dk = mode === 'offline' ? [] : results.filter((r) => r.scope === 'draftkings' && r.league !== 'all');
+    const off = mode === 'live' ? [] : offline;
+    const names = [...new Set(dk.concat(off).filter(inChip(league)).map((x) => x.league))].sort();
+    return names.map((lg) => {
+      const live = agg(dk.filter(inChip(lg)));
+      if (mode === 'live') return [lg, live];
+      const o = offlineTotals(off.filter(inChip(lg)), bankroll);
+      return [lg, mode === 'offline' ? o : Object.assign(seasonTotals(o, live), { pending: live.pending })];
+    });
+  }
   // ---- Injury figures (#96 wording, #97 per player). Built only from the stored prediction inputs, so they follow
   // whatever values the model stored. One player's effect on the HOME margin = b x weight x usual_min x value,
   // minus for a home player, plus for an away player (same rule as av_game_features / build_row).
@@ -309,5 +330,5 @@ var ColaLogic = (function () {
     }
     return out.length ? out : null;
   }
-  return { offlineBets, offlineTotals, seasonTotals, modelName, ncaafRatingLines, allRows, recordText, noForecastReason, nflVenueInfo, nflWeatherLines, nflInjuryLines, nflStarterLines, withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, settledBets, wonLost, awaiting, agg, totalOf, byVersion, byBetType, MIN_GRADED, GRACE_MIN };
+  return { winPct, offlineBets, offlineTotals, seasonTotals, modeBets, leagueTotals, modelName, ncaafRatingLines, allRows, recordText, noForecastReason, nflVenueInfo, nflWeatherLines, nflInjuryLines, nflStarterLines, withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, settledBets, wonLost, awaiting, agg, totalOf, byVersion, byBetType, MIN_GRADED, GRACE_MIN };
 })();

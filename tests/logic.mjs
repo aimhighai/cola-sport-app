@@ -348,12 +348,61 @@ t('offline and season totals: live kept apart, voids not counted as pushes', () 
 t('app: offline rows paged, never in live state, off by default', () => {
   assert.match(app, /ColaLogic\.allRows\(\(from, to\) => sb\.from\('app_offline_bets'\)/);
   assert.match(app, /showOffline: false/);
-  assert.ok(!/state\.bets[^\n]*state\.offline|state\.offline[^\n]*state\.bets/.test(app));
+  const src = app.replace(/ColaLogic\.modeBets\(mode, state\.bets, state\.offline \|\| \[\], state\.league\)/, ''); // read-only breakdown rows
+  assert.ok(!/state\.bets[^\n]*state\.offline|state\.offline[^\n]*state\.bets/.test(src));
 });
 t('app: Results shows one tile set by mode, Live by default, no stacked sections (PO Dec 30)', () => {
   assert.match(app, /mode: 'live'/);
   assert.match(app, /\['live', 'Live'\], \['offline', 'Offline'\], \['combined', 'Combined 2026'\]/);
-  assert.match(app, /st\.append\(\.\.\.modeTiles\(hasOffline\(\) \? state\.mode : 'live'\)\)/);
+  assert.match(app, /const mode = hasOffline\(\) \? state\.mode : 'live';\s+st\.append\(\.\.\.modeTiles\(mode\)\)/);
   assert.ok(!/offlineSection|Season \(offline/.test(app));
+});
+// PO Dec 30: the breakdowns under the tiles follow the mode and the league chip
+const lr = (league, wins, losses, profit, scope = 'draftkings') => ({ league, scope, bet_kind: 'game_line', n: wins + losses, wins, losses, pushes: 0, pending: league === 'nba' ? 1 : 0, bets_settled: wins + losses, profit_usd: profit, total_staked_usd: (wins + losses) * 100 });
+const res = [lr('nba', 1, 1, -10), lr('nfl', 1, 0, 90), lr('all', 2, 1, 80), lr('nba', 9, 9, 900, 'other')];
+const offRows = [ob(1, 'nfl', 2026, 'loss', -1), ob(2, 'ncaab', 2027, 'win', 0.9)];
+const pick = (rows) => JSON.stringify(Array.from(rows, ([lg, a]) => [lg, a.settled, a.wins, a.losses, Math.round(a.profitUsd), a.stakedUsd]));
+const lt = (mode, league = 'all') => L.leagueTotals(mode, res, offRows, league, 10000);
+t('By league follows the mode', () => {
+  assert.equal(pick(lt('live')), JSON.stringify([['nba', 2, 1, 1, -10, 200], ['nfl', 1, 1, 0, 90, 100]]));
+  assert.equal(pick(lt('offline')), JSON.stringify([['ncaab', 1, 1, 0, 90, 100], ['nfl', 1, 0, 1, -100, 100]]));
+  assert.equal(pick(lt('combined')), JSON.stringify([['nba', 2, 1, 1, -10, 200], ['ncaab', 1, 1, 0, 90, 100], ['nfl', 2, 1, 1, -10, 200]]));
+  assert.equal(lt('combined')[0][1].pending, 1);
+});
+t('By league follows the league chip', () => {
+  assert.equal(pick(lt('live', 'nfl')), JSON.stringify([['nfl', 1, 1, 0, 90, 100]]));
+  assert.equal(pick(lt('combined', 'nfl')), JSON.stringify([['nfl', 2, 1, 1, -10, 200]]));
+  assert.equal(pick(lt('offline', 'nba')), '[]');
+});
+t('By bet type follows the mode and the league chip', () => {
+  const b = (league, result, units) => ({ league, result, staked_units: units, stake_frac: 0.01, market: 'spread', price: -110, is_draftkings: true, bet_kind: 'game_line' });
+  const live = [b('nba', 'win', 0.9), b('nfl', 'win', 0.9)];
+  const off = L.offlineBets([ob(1, 'nfl', 2026, 'loss', -1, { market: 'spread' }), ob(2, 'ncaab', 2027, 'win', 0.9, { market: 'total' })]);
+  const count = (mode, league) => JSON.stringify(Array.from(L.byBetType(L.modeBets(mode, live, off, league), 10000), (g) => [g.total.wins, g.total.losses]));
+  assert.equal(count('live', 'all'), '[[2,0],[0,0],[0,0]]');
+  assert.equal(count('offline', 'all'), '[[0,1],[0,0],[1,0]]');
+  assert.equal(count('combined', 'all'), '[[2,1],[0,0],[1,0]]');
+  assert.equal(count('combined', 'nfl'), '[[1,1],[0,0],[0,0]]');
+  assert.equal(count('live', 'ncaab'), '[[0,0],[0,0],[0,0]]');
+  assert.equal(live.length + off.length, 4); // Combined never adds offline rows to the live list
+});
+t('app: both breakdowns get the mode; no Calibration section', () => {
+  assert.match(app, /betTypePanel\(mode\)/);
+  assert.match(app, /ColaLogic\.leagueTotals\(mode, /);
+  assert.ok(!/calibration/i.test(app));
+});
+t('Win %: pushes left out, one decimal, dash when nothing won or lost', () => {
+  assert.equal(L.winPct(25, 23), '52.1%');
+  assert.equal(L.winPct(3, 0), '100.0%');
+  assert.equal(L.winPct(0, 2), '0.0%');
+  assert.equal(L.winPct(0, 0), '\u2013');
+});
+t('Win % follows the mode and league chip', () => {
+  const pct = (mode, league) => { const a = lt(mode, league).map(([, x]) => x); return L.winPct(a.reduce((s, x) => s + x.wins, 0), a.reduce((s, x) => s + x.losses, 0)); };
+  assert.deepEqual([pct('live', 'all'), pct('offline', 'all'), pct('combined', 'all'), pct('combined', 'nfl'), pct('offline', 'nba')], ['66.7%', '50.0%', '60.0%', '50.0%', '\u2013']);
+});
+t('app: Win % tile after Push on Results and Settled', () => {
+  assert.match(app, /statTile\('Push', String\(pushes\)\), statTile\('Win %', ColaLogic\.winPct\(a\.wins, a\.losses\)\)/);
+  assert.match(app, /statTile\('Push', String\(wl\.push\)\)\);\s+sum\.appendChild\(statTile\('Win %', ColaLogic\.winPct\(wl\.won, wl\.lost\)\)\)/);
 });
 console.log(`PASS ${n} checks`);

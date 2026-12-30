@@ -641,12 +641,13 @@ function renderBets(s) {
   s.appendChild(dayChips());
   const st = el('div', 'stack tight');
   const list = ColaLogic.settledBets(state.bets.filter(inLeague), state.day).slice().reverse();
-  // Won, Lost and Push (only when there is one) for the league and date selected, DraftKings bets only, as on the Today tile (PO Dec 30).
+  // Won, Lost, Push (only when there is one) and Win % for the league and date selected, DraftKings bets only, as on the Today tile (PO Dec 30).
   const wl = ColaLogic.wonLost(list);
   // Same tiles and grid as Results (PO Dec 30).
   const sum = el('section', 'tiles'); sum.style.marginBottom = '16px';
   sum.append(statTile('Won', String(wl.won), 'pos'), statTile('Lost', String(wl.lost), 'neg'));
   if (wl.push) sum.appendChild(statTile('Push', String(wl.push)));
+  sum.appendChild(statTile('Win %', ColaLogic.winPct(wl.won, wl.lost)));
   s.appendChild(sum);
   // Offline rows join the list only while the toggle is on; the counts above stay live only.
   const off = state.showOffline && hasOffline() ? ColaLogic.settledBets(state.offline.filter(inLeague), state.day) : [];
@@ -659,11 +660,6 @@ function renderBets(s) {
 
 // ---- Results: DraftKings only; every bet is $100; profit = staked units x $100 ----
 const agg = ColaLogic.agg; // logic.js
-function byLeague(scope) {
-  const m = {};
-  for (const r of state.results.filter((x) => x.scope === scope && x.league !== 'all')) (m[r.league] = m[r.league] || []).push(r);
-  return Object.keys(m).sort().map((lg) => [lg, agg(m[lg])]);
-}
 const totalOf = (scope) => ColaLogic.totalOf(state.results, scope);
 // Settled count (win, loss, push) and record W-L, plus pushes as a third number only when there are any (#182).
 const recordText = (a) => a.wins + '-' + a.losses + (a.pushes ? '-' + a.pushes : '');
@@ -699,15 +695,15 @@ function typeRow(name, a, level, emptyText) {
   d.append(r1, el('div', 'r2', none ? emptyText : statLine(a)), judgeBar(a.settled, level === 0));
   return d;
 }
-function betTypePanel() {
+function betTypePanel(mode) {
   const p = el('section', 'panel');
   p.appendChild(el('h2', '', 'By bet type'));
   p.appendChild(el('div', 'small', 'Each bar fills toward ' + ColaLogic.MIN_GRADED + ' settled bets, the point where a result can be judged.'));
   const th = tableHead('Bet type'); th.classList.add('tpad'); p.appendChild(th);
-  for (const g of ColaLogic.byBetType(state.bets, BANKROLL_USD)) {
+  for (const g of ColaLogic.byBetType(ColaLogic.modeBets(mode, state.bets, state.offline || [], state.league), BANKROLL_USD)) {
     const box = el('div', 'tgroup');
     box.appendChild(typeRow(g.name, g.total, 0, 'No bets yet'));
-    for (const lg of g.leagues) {
+    for (const lg of g.leagues.filter(inLeague)) {
       const lw = el('div', 'tleague');
       lw.appendChild(typeRow(lg.league.toUpperCase(), lg.a, 1, 'No bets yet'));
       if (lg.subs && lg.a.settled) lg.subs.forEach((sb) => lw.appendChild(typeRow(sb.name, sb.a, 2, 'No bets yet')));
@@ -718,14 +714,14 @@ function betTypePanel() {
   return p;
 }
 
-// The four tiles, plus Won, Lost, Push.
+// The four tiles, plus Won, Lost, Push, Win %.
 function totalsTiles(a) {
   const w = el('div', 'tileset');
   const top = el('section', 'tiles');
   top.append(statTile('Profit', usdSigned(a.profitUsd), sign(a.profitUsd)), statTile('Bets', String(a.settled)), statTile('Yield', yieldText(a.yield), sign(a.yield || 0)), statTile('Total staked', usd(a.stakedUsd)));
-  const rec = el('section', 'tiles three');
+  const rec = el('section', 'tiles');
   const pushes = Math.max(0, a.settled - a.wins - a.losses); // view pushes also count voids; settled excludes them
-  rec.append(statTile('Won', String(a.wins), 'pos'), statTile('Lost', String(a.losses), 'neg'), statTile('Push', String(pushes)));
+  rec.append(statTile('Won', String(a.wins), 'pos'), statTile('Lost', String(a.losses), 'neg'), statTile('Push', String(pushes)), statTile('Win %', ColaLogic.winPct(a.wins, a.losses)));
   w.append(top, rec);
   return w;
 }
@@ -741,7 +737,7 @@ function modeChips() {
   }
   return n;
 }
-// Tiles for the league chip and mode selected. The panels below read live rows only.
+// Tiles for the league chip and mode selected. The panels below follow the same two chips.
 function modeTiles(mode) {
   const live = state.league === 'all' ? totalOf('draftkings') : agg(state.results.filter((r) => r.scope === 'draftkings' && r.league === state.league));
   if (mode === 'live') return [totalsTiles(live)];
@@ -753,28 +749,28 @@ function modeTiles(mode) {
   return n ? [totalsTiles(off), el('div', 'small', n + ' of ' + mine.length + ' offline bets use a recalculated forecast.')] : [totalsTiles(off)];
 }
 
-// Results (#182): league chips, mode chips and one tile set (PO Dec 30), By league, By bet type, Calibration. No money gate or model versions here.
+// Results (#182): league chips, mode chips and one tile set (PO Dec 30), By league, By bet type. No money gate or model versions here.
 function renderResults(s) {
   s.appendChild(leagueChips());
   if (hasOffline()) s.appendChild(modeChips());   // without offline bets there is only Live
   const sc = el('div', 'sub', '$' + BANKROLL_USD.toLocaleString('en-US') + ' bankroll'); sc.style.cssText = 'padding:0 20px 8px';
   s.appendChild(sc);
   const st = el('div', 'stack');
-  st.append(...modeTiles(hasOffline() ? state.mode : 'live'));
+  const mode = hasOffline() ? state.mode : 'live';
+  st.append(...modeTiles(mode));
   const lg = el('section', 'panel');
   lg.appendChild(el('h2', '', 'By league'));
   lg.appendChild(tableHead('League'));
-  const rows = byLeague('draftkings');
-  if (!rows.length) lg.appendChild(el('p', 'empty', 'No results yet.'));
+  const rows = ColaLogic.leagueTotals(mode, state.results, state.offline || [], state.league, BANKROLL_USD);
+  if (!rows.length && state.league === 'all') lg.appendChild(el('p', 'empty', 'No results yet.'));
   rows.forEach(([k, a]) => lg.appendChild(leagueRow(k, a)));
-  for (const [name, txt] of [['ncaaf', 'No bets yet'], ['nfl', 'planned']]) {
-    if (rows.some(([k]) => k === name)) continue;
-    const d = el('div', 'lrow dim'); const o = el('div', 'r1 r3'); o.append(el('span', '', name.toUpperCase()), el('span', '', txt), el('span')); d.appendChild(o); lg.appendChild(d);
+  // A league with nothing to show still gets a dim line: NCAAF and NFL under All, or the league chip selected.
+  for (const [name, txt] of [['ncaaf', 'No bets yet'], ['nfl', 'planned']].concat(['nba', 'ncaab'].includes(state.league) ? [[state.league, 'No bets yet']] : [])) {
+    if (rows.some(([k]) => k === name) || !inLeague({ league: name })) continue;
+    const d = el('div', 'lrow dim'); const o = el('div', 'r1 r3'); o.append(el('span', '', name.toUpperCase()), el('span', '', mode === 'live' ? txt : 'No bets yet'), el('span')); d.appendChild(o); lg.appendChild(d);
   }
   st.appendChild(lg);
-  st.appendChild(betTypePanel());
-  const cal = el('section', 'panel'); cal.appendChild(el('h2', '', 'Calibration')); cal.appendChild(el('div', 'na', 'Calibration buckets: ' + NA));
-  st.appendChild(cal);
+  st.appendChild(betTypePanel(mode));
   s.appendChild(st);
 }
 
