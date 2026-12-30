@@ -380,7 +380,6 @@ function renderToday(s) {
   const st = el('div', 'stack tight');
   if (!shown.length) st.appendChild(el('p', 'empty', favOn() ? 'No favorite bets for today\'s games.' : 'No bets for today\'s games.'));
   shown.forEach((b) => st.appendChild(betCard(b)));
-  st.appendChild(el('p', 'small', 'PASS cards (games with no bet) are not available yet. EV is shown on Bet detail only.'));
   s.appendChild(st);
 }
 
