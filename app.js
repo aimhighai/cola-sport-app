@@ -145,7 +145,9 @@ let timer = null, refreshTimer = null, refreshing = null;
 // Portrait only: manifest "orientation" covers the installed app; the runtime lock covers the rest (Android Chrome
 // accepts it in standalone/fullscreen; a rejection in a plain tab is ignored).
 try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('portrait').catch(() => {}); } catch (e) { /* unsupported */ }
-const LEAGUES = ['nba', 'ncaab', 'wnba', 'nfl', 'ncaaf'];
+const LEAGUES = ['nba', 'ncaab', 'nfl', 'ncaaf'];
+// WNBA is on hold (PO Dec 30): its rows are dropped as data arrives, so no chip, row or status shows it.
+const active = (rows) => rows.filter((r) => r.league !== 'wnba');
 const isFootball = (lg) => lg === 'nfl' || lg === 'ncaaf';
 // Bet status per league comes from app_freshness.bet_selection: 'live' | 'paused' | 'off-season'.
 function betStatus(f) {
@@ -163,15 +165,15 @@ async function load() {
     sb.from('app_freshness').select('*'),
   ]);
   for (const r of [bets, lines, inj, res, fresh]) if (r.error) throw new Error(r.error.message);
-  state.bets = bets.data;
+  state.bets = active(bets.data);
   state.lineNow = Object.fromEntries(lines.data.map((r) => [r.bet_id, r]));
   state.injuries = {};
   for (const r of inj.data) {
     if (/^(cleared|active|available|probable)/i.test(r.status || '')) continue;
     (state.injuries[r.bet_id] = state.injuries[r.bet_id] || []).push(r);
   }
-  state.results = res.data;
-  state.fresh = fresh.data;
+  state.results = active(res.data);
+  state.fresh = active(fresh.data);
 }
 
 // Games data: loaded after the first screen is drawn, so a slow games view never holds back the bets.
@@ -180,13 +182,13 @@ async function loadGames() {
   try {
     const gt = await sb.from('app_games_today').select('*');
     if (gt.error) throw new Error(gt.error.message);
-    state.games = gt.data;
+    state.games = active(gt.data);
   } catch (e) { state.games = null; }
   // Games tab: own try, a missing app_games view (migration not applied) shows "Games not available yet" and nothing else breaks.
   try {
     const gm = await sb.from('app_games').select('*').order('tip_utc', { ascending: true });
     if (gm.error) throw new Error(gm.error.message);
-    state.gm = gm.data;
+    state.gm = active(gm.data);
   } catch (e) { state.gm = null; }
   state.gamesLoading = false;
 }
@@ -299,7 +301,7 @@ function appHeader() {
 function leagueChips() {
   const n = el('nav', 'chips'); n.setAttribute('aria-label', 'Leagues');
   const extra = [...new Set(state.bets.map((b) => b.league))].filter((x) => !LEAGUES.includes(x));
-  for (const lg of ['all', 'nfl', 'ncaaf', ...LEAGUES.filter((x) => !isFootball(x)), ...extra].filter((x) => x !== 'wnba')) {   // All, NFL (PO Dec 18), NCAAF (PO Dec 30); no WNBA, on hold
+  for (const lg of ['all', 'nfl', 'ncaaf', ...LEAGUES.filter((x) => !isFootball(x)), ...extra]) {   // All, NFL (PO Dec 18), NCAAF (PO Dec 30)
     const b = el('button', 'chip' + (state.league === lg ? ' on' : ''));
     if (lg !== 'all') b.appendChild(icon(isFootball(lg) ? 'football' : 'basketball', 16));
     b.appendChild(el('span', null, lg === 'all' ? 'All' : lg.toUpperCase()));
@@ -681,7 +683,7 @@ function renderResults(s) {
   const rows = byLeague('draftkings');
   if (!rows.length) lg.appendChild(el('p', 'empty', 'No results yet.'));
   rows.forEach(([k, a]) => lg.appendChild(leagueRow(k, a)));
-  for (const [name, txt] of [['ncaaf', 'No bets yet'], ['wnba', 'off-season'], ['nfl', 'planned']]) {
+  for (const [name, txt] of [['ncaaf', 'No bets yet'], ['nfl', 'planned']]) {
     if (rows.some(([k]) => k === name)) continue;
     const d = el('div', 'lrow dim'); const o = el('div', 'r1 r3'); o.append(el('span', '', name.toUpperCase()), el('span', '', txt), el('span')); d.appendChild(o); lg.appendChild(d);
   }
