@@ -147,7 +147,7 @@ function modelNameParts(label, name) {
 }
 function col(gap) { const d = el('div'); d.style.cssText = 'display:flex;flex-direction:column;gap:' + (gap || '2px'); return d; }
 
-let state = { tab: 'today', league: 'all', bets: [], lineNow: {}, injuries: {}, results: [], fresh: [], detail: null, games: null, gm: null, gq: '', day: 'all', offline: null, mode: 'live', reminders: [], remindersErr: false, remOpen: {}, gOpen: {}, loadedAt: null, loadErr: null, gamesLoading: true };
+let state = { tab: 'today', league: 'all', bets: [], lineNow: {}, injuries: {}, results: [], fresh: [], detail: null, games: null, gm: null, gq: '', day: 'all', offline: null, mode: 'live', favs: [], favOnly: false, model: 'all', reminders: [], remindersErr: false, remOpen: {}, gOpen: {}, loadedAt: null, loadErr: null, gamesLoading: true };
 let timer = null, refreshTimer = null, refreshing = null;
 // Portrait only: manifest "orientation" covers the installed app; the runtime lock covers the rest (Android Chrome
 // accepts it in standalone/fullscreen; a rejection in a plain tab is ignored).
@@ -264,6 +264,8 @@ function banners(byChip) {
 }
 
 const marketText = (b) => ((b.side === 'over' || b.side === 'under') && b.bet_kind !== 'prop' ? (b.side === 'over' ? 'Over ' : 'Under ') + (nul(b.line) ? '' : Number(b.line)) : pickText(b)) + ' ' + fmtPrice(b.price);
+const goldStar = () => el('span', 'gold', '\u2605');
+const BET_TYPE_WORD = { moneyline: 'Moneyline', spread: 'Spread', total: 'Total' };
 const mk3 = (k, v) => { const d = el('div'); d.append(el('div', 'k', k)); const x = el('div', 'v'); if (nul(v)) x.appendChild(naSpan()); else x.textContent = v; d.appendChild(x); return d; };
 
 function betCard(b) {
@@ -280,7 +282,11 @@ function betCard(b) {
   c.appendChild(matchupEl(b, 'name'));
   const g = el('div', 'grid3');
   const f = modelText(b);
-  g.append(mk3('Market', marketText(b) + (b.is_draftkings ? '' : ' ' + b.book)), mk3('Predicted', f === null ? '-' : f), mk3('Stake', stakeUsd(b)));
+  // A favorite bet names its bet type with a gold star (PO Dec 30).
+  const fav = state.favs.includes(ColaLogic.betFavKey(b));
+  const market = mk3(fav ? BET_TYPE_WORD[b.market] : 'Market', marketText(b) + (b.is_draftkings ? '' : ' ' + b.book));
+  if (fav) market.firstChild.append(' ', goldStar());
+  g.append(market, mk3('Predicted', f === null ? '-' : f), mk3('Stake', stakeUsd(b)));
   c.appendChild(g);
   const foot = el('div', 'small');
   foot.style.marginTop = '8px';
@@ -330,9 +336,31 @@ function leagueChips() {
 }
 const inLeague = (b) => state.league === 'all' || b.league === state.league;
 
+// Favorites (PO Dec 30): kept on this phone only (localStorage), no database. A reinstall or cleared site data loses them.
+const FAV_KEY = 'cola-favorites';
+try { state.favs = ColaLogic.parseFavorites(localStorage.getItem(FAV_KEY)); } catch (e) { /* storage blocked */ }
+function toggleFav(key) {
+  state.favs = ColaLogic.toggleFavorite(state.favs, key);
+  try { localStorage.setItem(FAV_KEY, JSON.stringify(state.favs)); } catch (e) { /* storage blocked: kept until the app closes */ }
+  redraw();
+}
+// The Today and Settled filter. With nothing starred the chip is disabled and filters nothing.
+const favOn = () => state.favOnly && state.favs.length > 0;
+const favFilter = (bets) => (favOn() ? ColaLogic.favoriteBets(bets, state.favs) : bets);
+function favChip() {
+  const b = el('button', 'chip fav' + (favOn() ? ' on' : ''));
+  const label = el('span'); label.append(goldStar(), ' Favorites'); b.appendChild(label);
+  b.type = 'button'; b.setAttribute('aria-pressed', favOn() ? 'true' : 'false');
+  b.disabled = !state.favs.length;
+  b.addEventListener('click', () => { state.favOnly = !state.favOnly; render(); });
+  return b;
+}
+
 function renderToday(s) {
   s.appendChild(leagueChips());
-  const todays = state.bets.filter((b) => inLeague(b) && ColaLogic.betDay(b) === 'today');
+  const favRow = el('nav', 'chips dates'); favRow.setAttribute('aria-label', 'Favorites filter'); favRow.appendChild(favChip());
+  s.appendChild(favRow);
+  const todays = favFilter(state.bets.filter((b) => inLeague(b) && ColaLogic.betDay(b) === 'today'));
   const dkToday = todays.filter((b) => b.is_draftkings);
   const shown = todays.filter((b) => b.is_draftkings || nul(b.result));
   // Today tile (PO Dec 18): Games, Bets, Open, Won, Lost, Push (PO Dec 30). Bets = today's DraftKings bets; Open = not yet graded.
@@ -350,7 +378,7 @@ function renderToday(s) {
   const sh = el('div', 'sechead'); sh.append(el('h2', '', 'Today\'s bets (' + shown.length + ')'), el('span', 'small', 'Sorted by tip-off'));
   s.appendChild(sh);
   const st = el('div', 'stack tight');
-  if (!shown.length) st.appendChild(el('p', 'empty', 'No bets for today\'s games.'));
+  if (!shown.length) st.appendChild(el('p', 'empty', favOn() ? 'No favorite bets for today\'s games.' : 'No bets for today\'s games.'));
   shown.forEach((b) => st.appendChild(betCard(b)));
   st.appendChild(el('p', 'small', 'PASS cards (games with no bet) are not available yet. EV is shown on Bet detail only.'));
   s.appendChild(st);
@@ -607,6 +635,18 @@ function dayChips() {
     b.addEventListener('click', () => { state.day = k; render(); });
     n.appendChild(b);
   }
+  n.appendChild(favChip());
+  return n;
+}
+// Settled model chips (PO Dec 30), shown when one league is picked: All, then each model with settled bets in it.
+function settledModelChips(models, picked) {
+  const n = el('nav', 'chips dates'); n.setAttribute('aria-label', 'Models');
+  for (const k of ['all', ...models]) {
+    const b = el('button', 'chip' + (picked === k ? ' on' : ''), k === 'all' ? 'All' : k);
+    b.type = 'button'; b.setAttribute('aria-pressed', picked === k ? 'true' : 'false');
+    b.addEventListener('click', () => { state.model = k; render(); });
+    n.appendChild(b);
+  }
   return n;
 }
 // One stat tile, shared by Results and Settled.
@@ -615,7 +655,11 @@ function renderBets(s) {
   s.appendChild(leagueChips());
   s.appendChild(dayChips());
   const st = el('div', 'stack tight');
-  const list = ColaLogic.settledBets(state.bets.filter(inLeague), state.day).slice().reverse();
+  // A model picked in another league, or All leagues, means no model filter.
+  const models = state.league === 'all' ? [] : ColaLogic.modelNames(ColaLogic.settledBets(state.bets.filter(inLeague), 'all'));
+  const model = models.includes(state.model) ? state.model : 'all';
+  if (models.length) s.appendChild(settledModelChips(models, model));
+  const list = favFilter(ColaLogic.modelFilter(ColaLogic.settledBets(state.bets.filter(inLeague), state.day), model)).slice().reverse();
   // Won, Lost, Push and Win % for the league and date selected, DraftKings bets only, as on the Today tile (PO Dec 30).
   const wl = ColaLogic.wonLost(list);
   // Same tiles and grid as Results (PO Dec 30).
@@ -624,7 +668,7 @@ function renderBets(s) {
   sum.appendChild(statTile('Push', String(wl.push)));
   sum.appendChild(statTile('Win %', ColaLogic.winPct(wl.won, wl.lost)));
   s.appendChild(sum);
-  if (!list.length) st.appendChild(el('p', 'empty', state.day === 'all' ? 'No settled bets yet.' : 'No settled bets ' + state.day + '.'));
+  if (!list.length) st.appendChild(el('p', 'empty', 'No ' + (favOn() ? 'favorite ' : '') + 'settled bets' + (model === 'all' ? '' : ' for ' + model) + (state.day === 'all' ? ' yet.' : ' ' + state.day + '.')));
   list.forEach((b) => st.appendChild(betCard(b)));
   s.appendChild(st);
 }
@@ -666,17 +710,47 @@ function typeRow(name, a, level, emptyText) {
   d.append(r1, el('div', 'r2', none ? emptyText : statLine(a)), judgeBar(a.settled, level === 0));
   return d;
 }
+// Gold or outline star beside the bet-type name of a row that is exactly one model and one bet type (PO Dec 30).
+// The model, which the favorite is set on, is named under it.
+function starRow(row, title, label, market) {
+  const key = ColaLogic.favKey(label, market);
+  const on = state.favs.includes(key);
+  const b = el('button', 'star' + (on ? ' gold' : ''), on ? '\u2605' : '\u2606');
+  b.type = 'button'; b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  b.setAttribute('aria-label', 'Favorite ' + label + ' ' + market);
+  b.addEventListener('click', () => toggleFav(key));
+  row.querySelector('.r1 span').replaceChildren(title + ' ', b, el('div', 'mdl', label));
+}
+// One league row: star it when one model is behind it, else add a starred row per model under it. The models come from
+// live and offline bets together, so the stars sit in the same places in every mode.
+function starModels(row, title, models, league, market, shownBets) {
+  if (models.length === 1) {
+    starRow(row, title, models[0], market);
+    return [row];
+  }
+  return [row].concat(models.map((m) => {
+    const r = typeRow('', ColaLogic.modelTotals(shownBets, league, market, m, BANKROLL_USD), 2, 'No bets yet');
+    starRow(r, title, m, market);
+    return r;
+  }));
+}
 function betTypePanel(mode) {
   const p = el('section', 'panel');
   p.appendChild(el('h2', '', 'By bet type'));
   p.appendChild(el('div', 'small', 'Each bar fills toward ' + ColaLogic.MIN_GRADED + ' settled bets, the point where a result can be judged.'));
+  p.appendChild(el('div', 'small', 'Tap \u2606 to mark a model and bet type as a favorite.'));
   const th = tableHead('Bet type'); th.classList.add('tpad'); p.appendChild(th);
-  for (const g of ColaLogic.byBetType(ColaLogic.modeBets(mode, state.bets, state.offline || [], state.league), BANKROLL_USD)) {
+  const shownBets = ColaLogic.modeBets(mode, state.bets, state.offline || [], state.league);
+  const every = ColaLogic.modeBets('combined', state.bets, state.offline || [], state.league);
+  for (const g of ColaLogic.byBetType(shownBets, BANKROLL_USD)) {
     const box = el('div', 'tgroup');
-    box.appendChild(typeRow(g.name, g.total, 0, 'No bets yet'));
+    const total = typeRow(g.name, g.total, 0, 'No bets yet');
+    // With one league chip the group total is that league's row.
+    box.append(...(ColaLogic.byLeagueShown(state.league) ? [total] : starModels(total, g.name, ColaLogic.rowModels(every, state.league, g.market), state.league, g.market, shownBets)));
     for (const block of ColaLogic.typeBlocks(g, state.league)) {
       const rows = block.rows.map((r) => typeRow(r.name, r.a, r.level, 'No bets yet'));
       if (!block.league) { box.append(...rows); continue; }
+      rows.splice(0, 1, ...starModels(rows[0], block.league.toUpperCase() + ' ' + g.name, ColaLogic.rowModels(every, block.league, g.market), block.league, g.market, shownBets));
       const lw = el('div', 'tleague'); lw.append(...rows); box.appendChild(lw);
     }
     p.appendChild(box);
