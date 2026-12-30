@@ -266,7 +266,7 @@ t('app: league chips are All, then NFL (PO Dec 18)', () => assert.match(app, /fo
 t('app: no 1% wording', () => assert.ok(!/(^|[^0-9.])1 ?%/m.test(app)));
 t('record: present', () => { assert.equal(L.recordText('10-3'), '10-3'); assert.equal(L.recordText('9-4-1'), '9-4-1'); });
 t('record: NULL, missing, blank show nothing', () => { assert.equal(L.recordText(null), ''); assert.equal(L.recordText(undefined), ''); assert.equal(L.recordText('  '), ''); assert.equal(L.recordText({}.home_record), ''); });
-t('app: both tiles and the offline card use matchupEl', () => assert.equal((app.match(/matchupEl\(/g) || []).length, 4));
+t('app: both tiles use matchupEl', () => assert.equal((app.match(/matchupEl\(/g) || []).length, 3));
 // Blank screen Dec 22: the app waited without limit for every request before drawing anything.
 t('app: every Supabase request has a time limit', () => { assert.match(app, /global: \{ fetch: timedFetch \}/); assert.match(app, /ac\.abort\(e\)/); });
 t('app: start draws a loading line before the first network wait', () => assert.match(app, /async function start\(\) \{\s*showLoading\(\);/));
@@ -332,9 +332,9 @@ t('ncaaf per-team values', () => assert.deepEqual(nr({ home_elo: 1601.4, away_el
 t('ncaaf nothing stored: null', () => assert.equal(L.ncaafRatingLines({ live: true }, 'a', 'b'), null));
 // PO Dec 30: offline bets
 const ob = (id, league, season, result, units, o = {}) => ({ offline_bet_id: id, league, season, result, staked_units: units, stake_frac: 0.01, mu_margin: 3, mu_total: 44, forecast_source: 'stored', ...o });
-t('offlineBets: newest season per league, recalculated marker, home spread sign', () => {
+t('offlineBets: newest season per league, recalculated marker', () => {
   const r = L.offlineBets([ob(1, 'nba', 2026, 'win', 1), ob(2, 'nba', 2027, 'loss', -1), ob(3, 'nfl', 2026, 'win', 0.9, { forecast_source: 'recomputed' })]);
-  assert.equal(JSON.stringify(r.map((x) => [x.offline_bet_id, x.recalculated, x.offline, x.fair_spread_home])), JSON.stringify([[2, false, true, -3], [3, true, true, -3]]));
+  assert.equal(JSON.stringify(r.map((x) => [x.offline_bet_id, x.recalculated])), JSON.stringify([[2, false], [3, true]]));
 });
 t('offline and season totals: live kept apart, voids not counted as pushes', () => {
   const off = L.offlineTotals([ob(1, 'nfl', 2026, 'win', 0.9), ob(2, 'nfl', 2026, 'loss', -1), ob(3, 'nfl', 2026, 'push', 0)], 10000);
@@ -345,9 +345,9 @@ t('offline and season totals: live kept apart, voids not counted as pushes', () 
   assert.equal(s.yield.toFixed(2), '0.16');
   assert.equal(L.offlineTotals([], 10000).yield, null);
 });
-t('app: offline rows paged, never in live state, off by default', () => {
+t('app: offline rows paged, never in live state, not on Settled', () => {
   assert.match(app, /ColaLogic\.allRows\(\(from, to\) => sb\.from\('app_offline_bets'\)/);
-  assert.match(app, /showOffline: false/);
+  assert.ok(!/offline/i.test(/function dayChips[\s\S]*?function renderBets[\s\S]*?\r?\n}\r?\n/.exec(app)[0]));
   const src = app.replace(/ColaLogic\.modeBets\(mode, state\.bets, state\.offline \|\| \[\], state\.league\)/, ''); // read-only breakdown rows
   assert.ok(!/state\.bets[^\n]*state\.offline|state\.offline[^\n]*state\.bets/.test(src));
 });
