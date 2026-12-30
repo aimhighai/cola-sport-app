@@ -592,6 +592,8 @@ function dayChips() {
   }
   return n;
 }
+// One stat tile, shared by Results and Settled.
+const statTile = (k, v, cls) => { const d = el('div', 'tile'); d.appendChild(el('div', 'small', k)); const b = el('div', 'big ' + (cls || '')); if (v === null) b.appendChild(el('span', 'na', NA)); else b.textContent = v; d.appendChild(b); return d; };
 function renderBets(s) {
   s.appendChild(leagueChips());
   s.appendChild(dayChips());
@@ -599,8 +601,10 @@ function renderBets(s) {
   const list = ColaLogic.settledBets(state.bets.filter(inLeague), state.day).slice().reverse();
   // Won, Lost and Push (only when there is one) for the league and date selected, DraftKings bets only, as on the Today tile (PO Dec 30).
   const wl = ColaLogic.wonLost(list);
-  const sum = el('section', 'sumrow wl');
-  for (const [k, v, cls] of [['Won', wl.won, 'pos'], ['Lost', wl.lost, 'neg'], ...(wl.push ? [['Push', wl.push, '']] : [])]) { const d = el('div'); d.append(el('span', 'small', k), el('span', 'big ' + cls, v)); sum.appendChild(d); }
+  // Same tiles and grid as Results (PO Dec 30).
+  const sum = el('section', 'tiles'); sum.style.marginBottom = '16px';
+  sum.append(statTile('Won', String(wl.won), 'pos'), statTile('Lost', String(wl.lost), 'neg'));
+  if (wl.push) sum.appendChild(statTile('Push', String(wl.push)));
   s.appendChild(sum);
   if (!list.length) st.appendChild(el('p', 'empty', state.day === 'all' ? 'No settled bets yet.' : 'No settled bets ' + state.day + '.'));
   list.forEach((b) => st.appendChild(betCard(b)));
@@ -675,9 +679,8 @@ function renderResults(s) {
   const st = el('div', 'stack');
   const tl = totalOf('draftkings');
   const tiles = el('section', 'tiles'); tiles.style.padding = '0';
-  const tile = (k, v, cls) => { const d = el('div', 'tile'); d.appendChild(el('div', 'small', k)); const b = el('div', 'big ' + (cls || '')); if (v === null) b.appendChild(el('span', 'na', NA)); else b.textContent = v; d.appendChild(b); return d; };
   // Four tiles (#177): always the all-time total across all leagues; same settled bets behind profit, count and total staked.
-  tiles.append(tile('Profit', usdSigned(tl.profitUsd), sign(tl.profitUsd)), tile('Bets', String(tl.settled)), tile('Yield', yieldText(tl.yield), sign(tl.yield || 0)), tile('Total staked', usd(tl.stakedUsd)));
+  tiles.append(statTile('Profit', usdSigned(tl.profitUsd), sign(tl.profitUsd)), statTile('Bets', String(tl.settled)), statTile('Yield', yieldText(tl.yield), sign(tl.yield || 0)), statTile('Total staked', usd(tl.stakedUsd)));
   st.appendChild(tiles);
   const lg = el('section', 'panel');
   lg.appendChild(el('h2', '', 'By league'));
