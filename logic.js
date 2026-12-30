@@ -262,5 +262,31 @@ var ColaLogic = (function () {
     const l = recordText(label), n = recordText(name);
     return l ? { title: l, desc: n || null } : { title: n || null, desc: null };
   }
-  return { modelName, allRows, recordText, noForecastReason, nflVenueInfo, nflWeatherLines, nflInjuryLines, nflStarterLines, withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, settledBets, wonLost, awaiting, agg, totalOf, byVersion, byBetType, MIN_GRADED, GRACE_MIN };
+  // College football team ratings for the bet detail. home/away: short team names. Forecasts stored before the per-team
+  // values were recorded carry only the game's Elo chance, EPA gap and quarterback points; those are shown instead.
+  function ncaafRatingLines(inp, home, away) {
+    const has = (v) => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
+    const signed = (v, dp) => (Number(v) >= 0 ? '+' : '') + Number(v).toFixed(dp);
+    const out = [];
+    if (has(inp.home_elo) && has(inp.away_elo)) {
+      out.push('Strength rating: home ' + Number(inp.home_elo).toFixed(0) + ', away ' + Number(inp.away_elo).toFixed(0) + ' (higher is stronger).' + (inp.elo_as_of ? ' As of ' + String(inp.elo_as_of).slice(0, 10) + '.' : ''));
+    } else if (has(inp.p_elo)) {
+      const p = Number(inp.p_elo);
+      out.push('Strength rating alone: ' + (p >= 0.5 ? home : away) + ' win chance ' + (Math.max(p, 1 - p) * 100).toFixed(1) + '%.');
+    }
+    const epa = (name, off, def) => (has(off) && has(def) ? name + ' EPA per play: offence ' + signed(off, 3) + ', allows ' + signed(def, 3) + '.' : null);
+    const teams = [epa(home, inp.home_epa_off, inp.home_epa_def), epa(away, inp.away_epa_off, inp.away_epa_def)].filter(Boolean);
+    if (teams.length) out.push(...teams);
+    else if (has(inp.epa_gap)) {
+      const g = Number(inp.epa_gap);
+      out.push('Team EPA per play: ' + (Math.abs(g) < 0.0005 ? 'even.' : (g > 0 ? home : away) + ' ahead by ' + Math.abs(g).toFixed(3) + '.'));
+    }
+    if (has(inp.qb_points)) {
+      const q = Number(inp.qb_points), h = inp.expected_home_qb_name, a = inp.expected_away_qb_name;
+      const who = h && a ? 'Quarterbacks expected: ' + h + ' (' + home + '), ' + a + ' (' + away + '). ' : 'Quarterbacks: ';
+      out.push(who + (Math.abs(q) < 0.05 ? 'No change to the margin.' : Math.abs(q).toFixed(1) + ' pts toward ' + (q > 0 ? home : away) + '.'));
+    }
+    return out.length ? out : null;
+  }
+  return { modelName, ncaafRatingLines, allRows, recordText, noForecastReason, nflVenueInfo, nflWeatherLines, nflInjuryLines, nflStarterLines, withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, settledBets, wonLost, awaiting, agg, totalOf, byVersion, byBetType, MIN_GRADED, GRACE_MIN };
 })();
