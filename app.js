@@ -695,11 +695,6 @@ function tableHead(first) {
   r1.append(el('span', '', first), el('span', '', 'Profit'), el('span', '', 'Yield'));
   row.appendChild(r1); return row;
 }
-// Thin bar toward MIN_GRADED settled bets, the point where a result can be judged.
-function judgeBar(n, lead) {
-  const bar = el('div', 'tbar' + (lead ? ' lead' : '')); const f = el('div');
-  f.style.width = Math.min(100, (n / ColaLogic.MIN_GRADED) * 100) + '%'; bar.appendChild(f); return bar;
-}
 // One row of the By bet type section. level 0 = group total, 1 = league, 2 = favorites/underdogs.
 function typeRow(name, a, level, emptyText) {
   const mute = level > 0 && a.tooFew; // group totals keep their colours, as in the approved mockup
@@ -707,7 +702,7 @@ function typeRow(name, a, level, emptyText) {
   const r1 = el('div', 'r1 r3');
   const none = !a.settled;
   r1.append(el('span', '', name), el('span', none || mute ? '' : sign(a.profitUsd), none ? '-' : usdSigned(a.profitUsd)), el('span', none || mute ? '' : sign(a.yield || 0), none ? '-' : yieldText(a.yield)));
-  d.append(r1, el('div', 'r2', none ? emptyText : statLine(a)), judgeBar(a.settled, level === 0));
+  d.append(r1, el('div', 'r2', none ? emptyText : statLine(a)));
   return d;
 }
 // Gold or outline star beside the bet-type name of a row that is exactly one model and one bet type (PO Dec 30).
@@ -737,7 +732,6 @@ function starModels(row, title, models, league, market, shownBets) {
 function betTypePanel(mode) {
   const p = el('section', 'panel');
   p.appendChild(el('h2', '', 'By bet type'));
-  p.appendChild(el('div', 'small', 'Each bar fills toward ' + ColaLogic.MIN_GRADED + ' settled bets, the point where a result can be judged.'));
   p.appendChild(el('div', 'small', 'Tap \u2606 to mark a model and bet type as a favorite.'));
   const th = tableHead('Bet type'); th.classList.add('tpad'); p.appendChild(th);
   const shownBets = ColaLogic.modeBets(mode, state.bets, state.offline || [], state.league);
