@@ -335,7 +335,7 @@ function renderToday(s) {
   const todays = state.bets.filter((b) => inLeague(b) && ColaLogic.betDay(b) === 'today');
   const dkToday = todays.filter((b) => b.is_draftkings);
   const shown = todays.filter((b) => b.is_draftkings || nul(b.result));
-  // Today tile (PO Dec 18): Games, Bets, Open, Won, Lost, and Push when there is one. Bets = today's DraftKings bets; Open = not yet graded.
+  // Today tile (PO Dec 18): Games, Bets, Open, Won, Lost, Push (PO Dec 30). Bets = today's DraftKings bets; Open = not yet graded.
   const sum = el('section', 'sumrow five');
   const cell = (k, v, cls) => { const d = el('div'); d.append(el('span', 'small', k)); if (v === null) d.appendChild(el('span', 'na', 'n/a')); else d.appendChild(el('span', 'big ' + (cls || ''), v)); return d; };
   const wl = ColaLogic.wonLost(dkToday);
@@ -343,7 +343,7 @@ function renderToday(s) {
   if (Array.isArray(state.games)) games = state.games.filter((g) => state.league === 'all' || g.league === state.league).reduce((a, g) => a + Number(g.games_today || 0), 0);
   sum.append(cell('Games', games), cell('Bets', dkToday.length, 'acctxt'), cell('Open', dkToday.filter((b) => nul(b.result)).length),
     cell('Won', wl.won, 'pos'), cell('Lost', wl.lost, 'neg'));
-  if (wl.push) sum.appendChild(cell('Push', wl.push));
+  sum.appendChild(cell('Push', wl.push));
   s.appendChild(sum);
   const dh = el('div', 'sechead'); dh.appendChild(el('h2', '', 'Data status')); s.appendChild(dh);
   s.appendChild(banners(true));
@@ -641,12 +641,12 @@ function renderBets(s) {
   s.appendChild(dayChips());
   const st = el('div', 'stack tight');
   const list = ColaLogic.settledBets(state.bets.filter(inLeague), state.day).slice().reverse();
-  // Won, Lost, Push (only when there is one) and Win % for the league and date selected, DraftKings bets only, as on the Today tile (PO Dec 30).
+  // Won, Lost, Push and Win % for the league and date selected, DraftKings bets only, as on the Today tile (PO Dec 30).
   const wl = ColaLogic.wonLost(list);
   // Same tiles and grid as Results (PO Dec 30).
   const sum = el('section', 'tiles'); sum.style.marginBottom = '16px';
   sum.append(statTile('Won', String(wl.won), 'pos'), statTile('Lost', String(wl.lost), 'neg'));
-  if (wl.push) sum.appendChild(statTile('Push', String(wl.push)));
+  sum.appendChild(statTile('Push', String(wl.push)));
   sum.appendChild(statTile('Win %', ColaLogic.winPct(wl.won, wl.lost)));
   s.appendChild(sum);
   // Offline rows join the list only while the toggle is on; the counts above stay live only.
