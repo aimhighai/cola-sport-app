@@ -158,7 +158,7 @@ function betStatus(f) {
 
 async function load() {
   const [bets, lines, inj, res, fresh] = await Promise.all([
-    sb.from('app_bets').select('*').order('tip_utc', { ascending: true }),
+    ColaLogic.allRows((from, to) => sb.from('app_bets').select('*').order('tip_utc', { ascending: true }).order('bet_id', { ascending: true }).range(from, to)),
     sb.from('app_line_now').select('*'),
     sb.from('app_injuries_pending').select('*'),
     sb.from('app_results').select('*'),
