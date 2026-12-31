@@ -816,10 +816,10 @@ function leaguePanel(mode) {
   return lg;
 }
 
-// Results (#182): season buttons, league chips, mode chips (current season only) and one tile set (PO Dec 30), By league (All only), By bet type. No money gate or model versions here.
+// Results (#182): league chips, season buttons, mode chips (current season only) and one tile set (PO Dec 30), By league (All only), By bet type. No money gate or model versions here.
 function renderResults(s) {
-  s.appendChild(seasonChips());   // the year applies to the whole page, so it sits on top (PO Dec 31)
   s.appendChild(leagueChips());
+  s.appendChild(seasonChips());   // year buttons directly under the league buttons (PO Dec 31)
   if (!pastOn() && hasOffline()) s.appendChild(modeChips());   // without offline bets there is only Live
   const st = el('div', 'stack');
   const mode = pastOn() ? 'offline' : hasOffline() ? state.mode : 'live';
