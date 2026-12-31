@@ -24,6 +24,10 @@ button{font:inherit;color:var(--fg);cursor:pointer}
 .chip.on{background:var(--acc);border-color:var(--acc);color:var(--bg);font-weight:600}
 /* Settled date chips are thin, just taller than the text (PO Dec 30) */
 .chips.dates{padding:0 20px 12px}.chips.dates .chip{min-height:0;min-width:0;padding:1px 12px;border-radius:10px;font-size:12px;line-height:16px}
+/* Results button rows: same equal columns, so each button is as wide as the league button above it (PO Dec 31) */
+.chips.rgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}.chips.rgrid .chip{min-width:0;padding-left:2px;padding-right:2px}
+/* "Combined" keeps side room inside its column on narrow phones: the text scales with the screen, the button does not (PO Dec 31) */
+.chips.rgrid.modes .chip{font-size:clamp(9px,2.93vw,12px);letter-spacing:-.2px}
 .chip:disabled{opacity:.45;cursor:default}
 .chip.fav.on{background:var(--card);border-color:#F5B301;color:var(--fg)}
 .gold{color:#F5B301}
