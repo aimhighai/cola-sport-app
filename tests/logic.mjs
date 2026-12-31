@@ -236,7 +236,7 @@ t('#182 byBetType: settled DK game lines only, grouped by market and league', ()
   const sp = r.find((g) => g.market === 'spread');
   assert.equal(JSON.stringify([sp.total.settled, sp.total.wins, sp.total.losses, sp.total.pushes]), JSON.stringify([3, 1, 1, 1]));
   assert.equal(Math.round(sp.total.profitUsd), -9); assert.equal(sp.total.stakedUsd, 300);
-  assert.equal(JSON.stringify(sp.leagues.map((x) => [x.league, x.a.settled])), JSON.stringify([['nba', 2], ['ncaab', 1], ['nfl', 0], ['ncaaf', 0]]));
+  assert.equal(JSON.stringify(sp.leagues.map((x) => [x.league, x.a.settled])), JSON.stringify([['nfl', 0], ['ncaaf', 0], ['nba', 2], ['ncaab', 1]]));
   assert.equal(sp.total.tooFew, true);
 });
 t('#182 byBetType: moneyline favorites below 0, underdogs +100 or more', () => {
@@ -245,9 +245,9 @@ t('#182 byBetType: moneyline favorites below 0, underdogs +100 or more', () => {
   assert.equal(nba.a.settled, 4);
   assert.equal(JSON.stringify(nba.subs.map((x) => [x.name, x.a.settled, x.a.wins])), JSON.stringify([['Favorites', 1, 1], ['Underdogs', 2, 1]]));
 });
-t('#182 byBetType: over/under lists NCAAB only when it has bets; yield = profit / staked', () => {
+t('#182 byBetType: every group lists all four leagues with no bets; yield = profit / staked', () => {
   let ou = L.byBetType([gb('nfl', 'total', 'win', 0.926)], 10000).find((g) => g.market === 'total');
-  assert.equal(JSON.stringify(ou.leagues.map((x) => x.league)), JSON.stringify(['nfl', 'ncaaf', 'nba']));
+  assert.equal(JSON.stringify(ou.leagues.map((x) => x.league)), JSON.stringify(['nfl', 'ncaaf', 'nba', 'ncaab']));
   assert.equal(ou.total.yield.toFixed(3), '0.926');
   ou = L.byBetType([gb('ncaab', 'total', 'loss', -1)], 10000).find((g) => g.market === 'total');
   assert.equal(JSON.stringify(ou.leagues.map((x) => x.league)), JSON.stringify(['nfl', 'ncaaf', 'nba', 'ncaab']));
@@ -262,7 +262,7 @@ t('app: Today tile is Games, Bets, Open, Won, Lost; no data status in it (PO Dec
   assert.match(r, /cell\('Games'[\s\S]*cell\('Bets'[\s\S]*cell\('Open'[\s\S]*cell\('Won'[\s\S]*cell\('Lost'/);
   assert.ok(!/Games today'|Bets flagged|dataStatus/.test(r));
 });
-t('app: league chips are All, then NFL (PO Dec 18)', () => assert.match(app, /for \(const lg of \['all', 'nfl'/));
+t('app: league chips are All, then the shared league order', () => assert.match(app, /for \(const lg of \['all', \.\.\.ColaLogic\.LEAGUE_ORDER, \.\.\.extra\]\)/));
 t('app: no 1% wording', () => assert.ok(!/(^|[^0-9.])1 ?%/m.test(app)));
 t('record: present', () => { assert.equal(L.recordText('10-3'), '10-3'); assert.equal(L.recordText('9-4-1'), '9-4-1'); });
 t('record: NULL, missing, blank show nothing', () => { assert.equal(L.recordText(null), ''); assert.equal(L.recordText(undefined), ''); assert.equal(L.recordText('  '), ''); assert.equal(L.recordText({}.home_record), ''); });
@@ -274,13 +274,13 @@ t('app: games load after the first draw, a failed refresh keeps the data', () =>
 // PO Dec 30: NCAAF chip and tile, Settled date buttons
 t('NCAAF: chip after NFL, football unit, Results rows present before and after the first bet', () => {
   const app = readFileSync(new URL('app.js', root), 'utf8');
-  assert.match(app, /\['all', 'nfl', 'ncaaf',/);
+  assert.deepEqual(Array.from(L.LEAGUE_ORDER), ['nfl', 'ncaaf', 'nba', 'ncaab']);
   assert.match(app, /const rUnit = isFootball\(lg\)/);
   const none = L.byBetType([], 10000);
   assert.ok(none.every((g) => g.leagues.some((x) => x.league === 'ncaaf' && x.a.settled === 0)));
-  assert.match(app, /\['ncaaf', 'No bets yet'\]/);
+  assert.ok(L.leagueTotals('live', [], [], 'all', 10000).some(([lg]) => lg === 'ncaaf'));
   const one = L.byBetType([{ is_draftkings: true, bet_kind: 'game_line', result: 'win', league: 'ncaaf', market: 'spread', staked_units: 0.9, stake_frac: 0.01 }], 10000);
-  assert.deepEqual(Array.from(one[0].leagues, (x) => x.league), ['nba', 'ncaab', 'nfl', 'ncaaf']);
+  assert.deepEqual(Array.from(one[0].leagues, (x) => x.league), ['nfl', 'ncaaf', 'nba', 'ncaab']);
 });
 t('settledBets: all / today (graded only) / yesterday, Pacific dates, with clock change', () => {
   const at = T('2026-12-12T18:00:00Z');
@@ -296,7 +296,7 @@ t('settledBets: all / today (graded only) / yesterday, Pacific dates, with clock
 t('PO Dec 30: no WNBA chip, row or status, no model tile on any tab, chip rows have no scrollbar, date chips thin', () => {
   const css = readFileSync(new URL('style.css', root), 'utf8');
   assert.ok(!/'wnba',|\['wnba'/.test(app));
-  for (const k of ['bets', 'results', 'fresh', 'games', 'gm']) assert.match(app, new RegExp('state\\.' + k + ' = active\\('));
+  for (const k of ['bets', 'results', 'fresh', 'games', 'gm']) assert.match(app, new RegExp('state\\.' + k + ' = (ColaLogic\\.inLeagueOrder\\()?active\\('));
   assert.ok(!/modelTile|mtile|'Model:'/.test(app + css));
   assert.match(css, /\.chips::-webkit-scrollbar\{display:none\}/);
   assert.match(css, /\.chips\.dates \.chip\{min-height:0;/);
@@ -364,15 +364,16 @@ const offRows = [ob(1, 'nfl', 2026, 'loss', -1), ob(2, 'ncaab', 2027, 'win', 0.9
 const pick = (rows) => JSON.stringify(Array.from(rows, ([lg, a]) => [lg, a.settled, a.wins, a.losses, Math.round(a.profitUsd), a.stakedUsd]));
 const lt = (mode, league = 'all') => L.leagueTotals(mode, res, offRows, league, 10000);
 t('By league follows the mode', () => {
-  assert.equal(pick(lt('live')), JSON.stringify([['nba', 2, 1, 1, -10, 200], ['nfl', 1, 1, 0, 90, 100]]));
-  assert.equal(pick(lt('offline')), JSON.stringify([['ncaab', 1, 1, 0, 90, 100], ['nfl', 1, 0, 1, -100, 100]]));
-  assert.equal(pick(lt('combined')), JSON.stringify([['nba', 2, 1, 1, -10, 200], ['ncaab', 1, 1, 0, 90, 100], ['nfl', 2, 1, 1, -10, 200]]));
-  assert.equal(lt('combined')[0][1].pending, 1);
+  const none = (lg) => [lg, 0, 0, 0, 0, 0];
+  assert.equal(pick(lt('live')), JSON.stringify([['nfl', 1, 1, 0, 90, 100], none('ncaaf'), ['nba', 2, 1, 1, -10, 200], none('ncaab')]));
+  assert.equal(pick(lt('offline')), JSON.stringify([['nfl', 1, 0, 1, -100, 100], none('ncaaf'), none('nba'), ['ncaab', 1, 1, 0, 90, 100]]));
+  assert.equal(pick(lt('combined')), JSON.stringify([['nfl', 2, 1, 1, -10, 200], none('ncaaf'), ['nba', 2, 1, 1, -10, 200], ['ncaab', 1, 1, 0, 90, 100]]));
+  assert.equal(lt('combined')[2][1].pending, 1);
 });
 t('By league follows the league chip', () => {
   assert.equal(pick(lt('live', 'nfl')), JSON.stringify([['nfl', 1, 1, 0, 90, 100]]));
   assert.equal(pick(lt('combined', 'nfl')), JSON.stringify([['nfl', 2, 1, 1, -10, 200]]));
-  assert.equal(pick(lt('offline', 'nba')), '[]');
+  assert.equal(pick(lt('offline', 'nba')), JSON.stringify([['nba', 0, 0, 0, 0, 0]]));
 });
 t('By bet type follows the mode and the league chip', () => {
   const b = (league, result, units) => ({ league, result, staked_units: units, stake_frac: 0.01, market: 'spread', price: -110, is_draftkings: true, bet_kind: 'game_line' });
@@ -411,7 +412,7 @@ t('one league chip: no league sub-rows and no By league section (PO Dec 30)', ()
   const names = (league) => JSON.stringify(Array.from(groups(league), (g) => Array.from(L.typeBlocks(g, league), (k) => Array.from(k.rows, (r) => r.name)).flat()));
   assert.equal(names('nfl'), JSON.stringify([[], ['Favorites', 'Underdogs'], []]));
   assert.equal(names('nba'), '[[],[],[]]');
-  assert.equal(names('all'), JSON.stringify([['NBA', 'NCAAB', 'NFL', 'NCAAF'], ['NBA', 'NCAAB', 'NFL', 'Favorites', 'Underdogs', 'NCAAF'], ['NFL', 'NCAAF', 'NBA']]));
+  assert.equal(names('all'), JSON.stringify([['NFL', 'NCAAF', 'NBA', 'NCAAB'], ['NFL', 'Favorites', 'Underdogs', 'NCAAF', 'NBA', 'NCAAB'], ['NFL', 'NCAAF', 'NBA', 'NCAAB']]));
   assert.equal(L.byLeagueShown('nfl'), false);
   assert.equal(L.byLeagueShown('all'), true);
   assert.match(app, /if \(ColaLogic\.byLeagueShown\(state\.league\)\) st\.appendChild\(leaguePanel\(mode\)\)/);
@@ -498,5 +499,19 @@ t('app: Results order is league, season, mode, tiles, By league, By bet type (PO
   const r = /function renderResults[\s\S]*?\r?\n}\r?\n/.exec(app)[0];
   const at = ['leagueChips()', 'seasonChips()', 'modeChips()', 'modeTiles(mode)', 'leaguePanel(mode)', 'betTypePanel(mode)'].map((x) => r.indexOf(x));
   assert.ok(at.every((i, k) => i >= 0 && (!k || i > at[k - 1])), String(at));
+});
+t('By league: four rows in button order with no bets at all; old empty lines gone (PO Dec 31)', () => {
+  for (const mode of ['live', 'offline', 'combined']) {
+    assert.equal(JSON.stringify(Array.from(L.leagueTotals(mode, [], [], 'all', 10000), ([lg, a]) => [lg, a.settled])), JSON.stringify([['nfl', 0], ['ncaaf', 0], ['nba', 0], ['ncaab', 0]]));
+  }
+  assert.ok(!/No results yet|'planned'|lrow dim/.test(app));
+  assert.match(app, /none \? 'No bets yet' : statLine/);
+});
+t('one league order app-wide: data status rows sorted, no second list in app.js (PO Dec 31)', () => {
+  const rows = ['wta', 'ncaab', 'nba', 'ncaaf', 'nfl'].map((league) => ({ league }));
+  assert.equal(Array.from(L.inLeagueOrder(rows), (x) => x.league).join(), 'nfl,ncaaf,nba,ncaab,wta');
+  assert.equal(rows[0].league, 'wta'); // input left as it was
+  assert.match(app, /state\.fresh = ColaLogic\.inLeagueOrder\(/);
+  assert.ok(!/const LEAGUES|'(nba|nfl|ncaaf|ncaab)', '(nba|nfl|ncaaf|ncaab)', '/.test(app));
 });
 console.log(`PASS ${n} checks`);
