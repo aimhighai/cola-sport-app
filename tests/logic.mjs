@@ -245,9 +245,9 @@ t('#182 byBetType: moneyline favorites below 0, underdogs +100 or more', () => {
   assert.equal(nba.a.settled, 4);
   assert.equal(JSON.stringify(nba.subs.map((x) => [x.name, x.a.settled, x.a.wins])), JSON.stringify([['Favorites', 1, 1], ['Underdogs', 2, 1]]));
 });
-t('#182 byBetType: over/under lists NCAAB only when it has bets; yield = profit / staked', () => {
+t('#182 byBetType: every group lists all four leagues with no bets; yield = profit / staked', () => {
   let ou = L.byBetType([gb('nfl', 'total', 'win', 0.926)], 10000).find((g) => g.market === 'total');
-  assert.equal(JSON.stringify(ou.leagues.map((x) => x.league)), JSON.stringify(['nfl', 'ncaaf', 'nba']));
+  assert.equal(JSON.stringify(ou.leagues.map((x) => x.league)), JSON.stringify(['nfl', 'ncaaf', 'nba', 'ncaab']));
   assert.equal(ou.total.yield.toFixed(3), '0.926');
   ou = L.byBetType([gb('ncaab', 'total', 'loss', -1)], 10000).find((g) => g.market === 'total');
   assert.equal(JSON.stringify(ou.leagues.map((x) => x.league)), JSON.stringify(['nfl', 'ncaaf', 'nba', 'ncaab']));
@@ -412,7 +412,7 @@ t('one league chip: no league sub-rows and no By league section (PO Dec 30)', ()
   const names = (league) => JSON.stringify(Array.from(groups(league), (g) => Array.from(L.typeBlocks(g, league), (k) => Array.from(k.rows, (r) => r.name)).flat()));
   assert.equal(names('nfl'), JSON.stringify([[], ['Favorites', 'Underdogs'], []]));
   assert.equal(names('nba'), '[[],[],[]]');
-  assert.equal(names('all'), JSON.stringify([['NFL', 'NCAAF', 'NBA', 'NCAAB'], ['NFL', 'Favorites', 'Underdogs', 'NCAAF', 'NBA', 'NCAAB'], ['NFL', 'NCAAF', 'NBA']]));
+  assert.equal(names('all'), JSON.stringify([['NFL', 'NCAAF', 'NBA', 'NCAAB'], ['NFL', 'Favorites', 'Underdogs', 'NCAAF', 'NBA', 'NCAAB'], ['NFL', 'NCAAF', 'NBA', 'NCAAB']]));
   assert.equal(L.byLeagueShown('nfl'), false);
   assert.equal(L.byLeagueShown('all'), true);
   assert.match(app, /if \(ColaLogic\.byLeagueShown\(state\.league\)\) st\.appendChild\(leaguePanel\(mode\)\)/);

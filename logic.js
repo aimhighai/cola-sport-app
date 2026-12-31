@@ -89,15 +89,15 @@ var ColaLogic = (function () {
   // Results by bet type (#182): settled DraftKings game-line bets (props excluded) by market, then league, and for the
   // moneyline by favorite (price below 0) or underdog (price +100 or more). Settled = win, loss, push (void excluded),
   // as the tiles (#177). Profit $ = staked_units x (bankroll / 100); staked $ = stake_frac x bankroll; yield = profit / staked.
-  // Fixed rows per group so an empty one shows "No bets yet"; over/under NCAAB only when it has bets; other leagues with bets are added.
+  // Fixed rows per group so an empty one shows "No bets yet"; other leagues with bets are added.
   // The one league order for the whole app: buttons, lists and rows (PO Dec 31). A league not listed goes last.
   const LEAGUE_ORDER = ['nfl', 'ncaaf', 'nba', 'ncaab'];
   const leagueRank = (lg) => { const i = LEAGUE_ORDER.indexOf(lg); return i < 0 ? LEAGUE_ORDER.length : i; };
   const inLeagueOrder = (rows) => rows.slice().sort((a, b) => leagueRank(a.league) - leagueRank(b.league));
   const BET_TYPES = [
-    { market: 'spread', name: 'Spreads', leagues: LEAGUE_ORDER, optional: [] },
-    { market: 'moneyline', name: 'Moneyline', leagues: LEAGUE_ORDER, optional: [], favDog: true },
-    { market: 'total', name: 'Over/under', leagues: LEAGUE_ORDER, optional: ['ncaab'] },
+    { market: 'spread', name: 'Spreads', leagues: LEAGUE_ORDER },
+    { market: 'moneyline', name: 'Moneyline', leagues: LEAGUE_ORDER, favDog: true },
+    { market: 'total', name: 'Over/under', leagues: LEAGUE_ORDER },
   ];
   const SETTLED = ['win', 'loss', 'push'];
   function tally() { return { settled: 0, wins: 0, losses: 0, pushes: 0, profitUsd: 0, stakedUsd: 0 }; }
@@ -117,7 +117,6 @@ var ColaLogic = (function () {
       const leagues = [];
       for (const lg of [...t.leagues, ...extra]) {
         const lb = mine.filter((b) => b.league === lg);
-        if (!lb.length && t.optional.includes(lg)) continue;
         const a = tally(); lb.forEach((b) => addBet(a, b, bankroll));
         const row = { league: lg, a: done(a) };
         if (t.favDog) {
