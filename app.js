@@ -155,12 +155,6 @@ try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock
 // WNBA is on hold (PO Dec 30): its rows are dropped as data arrives, so no chip, row or status shows it.
 const active = (rows) => rows.filter((r) => r.league !== 'wnba');
 const isFootball = (lg) => lg === 'nfl' || lg === 'ncaaf';
-// Bet status per league comes from app_freshness.bet_selection: 'live' | 'paused' | 'off-season'.
-function betStatus(f) {
-  if (f.bet_selection === 'live') return 'betting live';
-  if (f.bet_selection === 'off-season') return 'off-season';
-  return 'betting paused: no recent bet run';
-}
 
 async function load() {
   const [bets, lines, inj, res, fresh] = await Promise.all([
@@ -258,7 +252,7 @@ function reminderBanners() {
 }
 
 const freshFor = (byChip) => (byChip && state.league !== 'all' ? state.fresh.filter((f) => f.league === state.league) : state.fresh);
-// Per-league freshness banner, including the betting status.
+// Per-league freshness banner. Bet status comes from app_freshness.bet_selection ('live' | 'paused' | 'off-season'); only a pause is worded, 'live' adds nothing (PO Dec 31).
 function banners(byChip) {
   const w = el('div', 'banners');
   const off = [];
@@ -270,7 +264,7 @@ function banners(byChip) {
     d.textContent = f.league.toUpperCase() + ': odds ' + (f.odds_age_min === null ? 'never' : fmtNum(f.odds_age_min, 0) + ' min old') +
       ', model ' + (f.prediction_age_min === null ? 'never' : fmtNum(f.prediction_age_min, 0) + ' min') +
       ', injuries ' + (f.injury_age_min === null ? 'never' : fmtNum(f.injury_age_min, 0) + ' min') +
-      ', next run ' + fmtTime(f.next_run_at) + (f.bet_selection ? ' - ' + betStatus(f) : '') + (stale ? ' - Odds problem: pull missed' : '');
+      ', next run ' + fmtTime(f.next_run_at) + (f.bet_selection && f.bet_selection !== 'live' ? ' - betting paused: no recent bet run' : '') + (stale ? ' - Odds problem: pull missed' : '');
     w.appendChild(d);
   }
   if (off.length) w.appendChild(el('div', 'banner', 'Out of season: ' + off.join(', ')));
@@ -336,7 +330,7 @@ function appHeader() {
 }
 
 function leagueChips() {
-  const n = el('nav', 'chips'); n.setAttribute('aria-label', 'Leagues');
+  const n = el('nav', 'chips rgrid'); n.setAttribute('aria-label', 'Leagues');   // same grid on every tab (PO Dec 31)
   const extra = [...new Set(state.bets.map((b) => b.league))].filter((x) => !ColaLogic.LEAGUE_ORDER.includes(x));
   for (const lg of ['all', ...ColaLogic.LEAGUE_ORDER, ...extra]) {
     const b = el('button', 'chip' + (state.league === lg ? ' on' : ''));
@@ -812,8 +806,8 @@ function leaguePanel(mode) {
 
 // Results (#182): league chips, season buttons, mode chips (current season only) and one tile set (PO Dec 30), By league (All only), By bet type. No money gate or model versions here.
 function renderResults(s) {
-  // The three button rows share one column grid, set by the league row (PO Dec 31).
-  const leagues = leagueChips(); leagues.classList.add('rgrid'); s.appendChild(leagues);
+  // The three button rows share one column grid (.rgrid), the same one the league row has on every tab (PO Dec 31).
+  s.appendChild(leagueChips());
   s.appendChild(seasonChips());   // year buttons directly under the league buttons (PO Dec 31)
   if (!pastOn() && hasOffline()) s.appendChild(modeChips());   // without offline bets there is only Live
   const st = el('div', 'stack');
