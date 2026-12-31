@@ -215,7 +215,7 @@ const pastOn = () => state.season === 'past';
 const seasonLive = () => (pastOn() ? [] : state.bets);
 const seasonOffline = () => (pastOn() ? state.past : state.offline) || [];
 function seasonChips() {
-  const n = el('nav', 'chips dates'); n.setAttribute('aria-label', 'Season');
+  const n = el('nav', 'chips dates rgrid'); n.setAttribute('aria-label', 'Season');
   for (const [k, label] of [['current', String(ColaLogic.PAST_SEASON + 1)], ['past', String(ColaLogic.PAST_SEASON)]]) {
     const b = el('button', 'chip' + (state.season === k ? ' on' : ''), label);
     b.type = 'button'; b.setAttribute('aria-pressed', state.season === k ? 'true' : 'false');
@@ -778,9 +778,9 @@ function totalsTiles(a) {
   return w;
 }
 // Results modes (PO Dec 30): one tile set at a time. Kept in memory like the other chips, so a new launch starts on Live.
-const MODES = [['live', 'Live'], ['offline', 'Offline'], ['combined', 'Combined 2026']];
+const MODES = [['live', 'Live'], ['offline', 'Offline'], ['combined', 'Combined']];
 function modeChips() {
-  const n = el('nav', 'chips dates'); n.setAttribute('aria-label', 'Results mode');
+  const n = el('nav', 'chips dates rgrid'); n.setAttribute('aria-label', 'Results mode');
   for (const [k, label] of MODES) {
     const b = el('button', 'chip' + (state.mode === k ? ' on' : ''), label);
     b.type = 'button'; b.setAttribute('aria-pressed', state.mode === k ? 'true' : 'false');
@@ -812,7 +812,8 @@ function leaguePanel(mode) {
 
 // Results (#182): league chips, season buttons, mode chips (current season only) and one tile set (PO Dec 30), By league (All only), By bet type. No money gate or model versions here.
 function renderResults(s) {
-  s.appendChild(leagueChips());
+  // The three button rows share one column grid, set by the league row (PO Dec 31).
+  const leagues = leagueChips(); leagues.classList.add('rgrid'); s.appendChild(leagues);
   s.appendChild(seasonChips());   // year buttons directly under the league buttons (PO Dec 31)
   if (!pastOn() && hasOffline()) s.appendChild(modeChips());   // without offline bets there is only Live
   const st = el('div', 'stack');

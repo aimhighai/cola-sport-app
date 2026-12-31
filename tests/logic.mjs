@@ -353,7 +353,7 @@ t('app: offline rows paged, never in live state, not on Settled', () => {
 });
 t('app: Results shows one tile set by mode, Live by default, no stacked sections (PO Dec 30)', () => {
   assert.match(app, /mode: 'live'/);
-  assert.match(app, /\['live', 'Live'\], \['offline', 'Offline'\], \['combined', 'Combined 2026'\]/);
+  assert.match(app, /\['live', 'Live'\], \['offline', 'Offline'\], \['combined', 'Combined'\]/);
   assert.match(app, /const mode = pastOn\(\) \? 'offline' : hasOffline\(\) \? state\.mode : 'live';\s+st\.append\(\.\.\.modeTiles\(mode\)\)/);
   assert.ok(!/offlineSection|Season \(offline/.test(app));
 });
