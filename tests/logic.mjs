@@ -494,4 +494,9 @@ t('app: season buttons on Results only; no rows gives an empty state', () => {
   assert.equal(L.pastBets([]).length, 0);
   assert.equal(L.offlineTotals([], 10000).settled, 0);
 });
+t('app: Results order is season, league, mode, tiles, By league, By bet type (PO Dec 31)', () => {
+  const r = /function renderResults[\s\S]*?\r?\n}\r?\n/.exec(app)[0];
+  const at = ['seasonChips()', 'leagueChips()', 'modeChips()', 'modeTiles(mode)', 'leaguePanel(mode)', 'betTypePanel(mode)'].map((x) => r.indexOf(x));
+  assert.ok(at.every((i, k) => i >= 0 && (!k || i > at[k - 1])), String(at));
+});
 console.log(`PASS ${n} checks`);
