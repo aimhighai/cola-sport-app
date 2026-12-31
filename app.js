@@ -780,7 +780,7 @@ function totalsTiles(a) {
 // Results modes (PO Dec 30): one tile set at a time. Kept in memory like the other chips, so a new launch starts on Live.
 const MODES = [['live', 'Live'], ['offline', 'Offline'], ['combined', 'Combined']];
 function modeChips() {
-  const n = el('nav', 'chips dates rgrid'); n.setAttribute('aria-label', 'Results mode');
+  const n = el('nav', 'chips dates rgrid modes'); n.setAttribute('aria-label', 'Results mode');
   for (const [k, label] of MODES) {
     const b = el('button', 'chip' + (state.mode === k ? ' on' : ''), label);
     b.type = 'button'; b.setAttribute('aria-pressed', state.mode === k ? 'true' : 'false');
