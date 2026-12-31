@@ -142,12 +142,16 @@ var ColaLogic = (function () {
   }
   // Offline bets (app_offline_bets, PO Dec 30): replayed bets from before a league's first live bet. Kept apart from the
   // live bets. Only the newest season stored for each league is shown, so an older season never adds to this one.
+  // The past season (PO Dec 31) has its own button on Results and is never part of the current one.
+  const PAST_SEASON = 2025;
+  const asBet = (r) => Object.assign({}, r, { is_draftkings: true, bet_kind: 'game_line' });
   function offlineBets(rows) {
+    const mine = rows.filter((r) => Number(r.season) !== PAST_SEASON);
     const newest = {};
-    for (const r of rows) newest[r.league] = Math.max(newest[r.league] || 0, Number(r.season));
-    return rows.filter((r) => Number(r.season) === newest[r.league]).map((r) => Object.assign({}, r, {
-      is_draftkings: true, bet_kind: 'game_line' }));
+    for (const r of mine) newest[r.league] = Math.max(newest[r.league] || 0, Number(r.season));
+    return mine.filter((r) => Number(r.season) === newest[r.league]).map(asBet);
   }
+  const pastBets = (rows) => rows.filter((r) => Number(r.season) === PAST_SEASON).map(asBet);
   function offlineTotals(bets, bankroll) {
     const a = tally();
     bets.filter((b) => SETTLED.includes(b.result)).forEach((b) => addBet(a, b, bankroll));
@@ -363,5 +367,5 @@ var ColaLogic = (function () {
     }
     return out.length ? out : null;
   }
-  return { favKey, betFavKey, parseFavorites, toggleFavorite, favoriteBets, rowModels, modelTotals, modelNames, modelFilter, winPct, offlineBets, offlineTotals, seasonTotals, modeBets, leagueTotals, byLeagueShown, typeBlocks, modelName, ncaafRatingLines, allRows, recordText, noForecastReason, nflVenueInfo, nflWeatherLines, nflInjuryLines, nflStarterLines, withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, settledBets, wonLost, awaiting, agg, totalOf, byVersion, byBetType, MIN_GRADED, GRACE_MIN };
+  return { favKey, betFavKey, parseFavorites, toggleFavorite, favoriteBets, rowModels, modelTotals, modelNames, modelFilter, winPct, offlineBets, pastBets, PAST_SEASON, offlineTotals, seasonTotals, modeBets, leagueTotals, byLeagueShown, typeBlocks, modelName, ncaafRatingLines, allRows, recordText, noForecastReason, nflVenueInfo, nflWeatherLines, nflInjuryLines, nflStarterLines, withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, settledBets, wonLost, awaiting, agg, totalOf, byVersion, byBetType, MIN_GRADED, GRACE_MIN };
 })();

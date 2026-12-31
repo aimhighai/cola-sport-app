@@ -147,7 +147,7 @@ function modelNameParts(label, name) {
 }
 function col(gap) { const d = el('div'); d.style.cssText = 'display:flex;flex-direction:column;gap:' + (gap || '2px'); return d; }
 
-let state = { tab: 'today', league: 'all', bets: [], lineNow: {}, injuries: {}, results: [], fresh: [], detail: null, games: null, gm: null, gq: '', day: 'all', offline: null, mode: 'live', favs: [], favOnly: false, model: 'all', reminders: [], remindersErr: false, remOpen: {}, gOpen: {}, loadedAt: null, loadErr: null, gamesLoading: true };
+let state = { tab: 'today', league: 'all', bets: [], lineNow: {}, injuries: {}, results: [], fresh: [], detail: null, games: null, gm: null, gq: '', day: 'all', offline: null, past: null, season: 'current', mode: 'live', favs: [], favOnly: false, model: 'all', reminders: [], remindersErr: false, remOpen: {}, gOpen: {}, loadedAt: null, loadErr: null, gamesLoading: true };
 let timer = null, refreshTimer = null, refreshing = null;
 // Portrait only: manifest "orientation" covers the installed app; the runtime lock covers the rest (Android Chrome
 // accepts it in standalone/fullscreen; a rejection in a plain tab is ignored).
@@ -207,9 +207,24 @@ async function loadOffline() {
     const r = await ColaLogic.allRows((from, to) => sb.from('app_offline_bets').select('*').order('tip_utc', { ascending: true }).order('offline_bet_id', { ascending: true }).range(from, to));
     if (r.error) throw new Error(r.error.message);
     state.offline = ColaLogic.offlineBets(active(r.data));
+    state.past = ColaLogic.pastBets(active(r.data));
   } catch (e) { /* stays null (hidden) or keeps the last rows */ }
 }
 const hasOffline = () => Array.isArray(state.offline) && state.offline.length > 0;
+// Season buttons on Results (PO Dec 31). The past season has offline bets only.
+const pastOn = () => state.season === 'past';
+const seasonLive = () => (pastOn() ? [] : state.bets);
+const seasonOffline = () => (pastOn() ? state.past : state.offline) || [];
+function seasonChips() {
+  const n = el('nav', 'chips dates'); n.setAttribute('aria-label', 'Season');
+  for (const [k, label] of [['current', String(ColaLogic.PAST_SEASON + 1)], ['past', String(ColaLogic.PAST_SEASON)]]) {
+    const b = el('button', 'chip' + (state.season === k ? ' on' : ''), label);
+    b.type = 'button'; b.setAttribute('aria-pressed', state.season === k ? 'true' : 'false');
+    b.addEventListener('click', () => { state.season = k; render(); });
+    n.appendChild(b);
+  }
+  return n;
+}
 
 // PO decision reminders: loaded on their own, outside the Promise.all above, so a failure here never takes the app
 // down. A failure shows a muted line (a silent failure would hide the reminder).
@@ -733,8 +748,8 @@ function betTypePanel(mode) {
   p.appendChild(el('h2', '', 'By bet type'));
   p.appendChild(el('div', 'small', 'Tap \u2606 to mark a model and bet type as a favorite.'));
   const th = tableHead('Bet type'); th.classList.add('tpad'); p.appendChild(th);
-  const shownBets = ColaLogic.modeBets(mode, state.bets, state.offline || [], state.league);
-  const every = ColaLogic.modeBets('combined', state.bets, state.offline || [], state.league);
+  const shownBets = ColaLogic.modeBets(mode, seasonLive(), seasonOffline(), state.league);
+  const every = ColaLogic.modeBets('combined', seasonLive(), seasonOffline(), state.league);
   for (const g of ColaLogic.byBetType(shownBets, BANKROLL_USD)) {
     const box = el('div', 'tgroup');
     const total = typeRow(g.name, g.total, 0, 'No bets yet');
@@ -778,10 +793,10 @@ function modeChips() {
 function modeTiles(mode) {
   const live = state.league === 'all' ? totalOf('draftkings') : agg(state.results.filter((r) => r.scope === 'draftkings' && r.league === state.league));
   if (mode === 'live') return [totalsTiles(live)];
-  const mine = state.offline.filter(inLeague);
+  const mine = seasonOffline().filter(inLeague);
   const off = ColaLogic.offlineTotals(mine, BANKROLL_USD);
   if (mode === 'combined') return [totalsTiles(ColaLogic.seasonTotals(off, live))];
-  if (!mine.length) return [el('p', 'empty', 'No offline bets for ' + (state.league === 'all' ? 'all leagues' : state.league.toUpperCase()) + '.')];
+  if (!mine.length) return [el('p', 'empty', 'No ' + (pastOn() ? ColaLogic.PAST_SEASON : 'offline') + ' bets for ' + (state.league === 'all' ? 'all leagues' : state.league.toUpperCase()) + '.')];
   return [totalsTiles(off)];
 }
 
@@ -790,7 +805,7 @@ function leaguePanel(mode) {
   const lg = el('section', 'panel');
   lg.appendChild(el('h2', '', 'By league'));
   lg.appendChild(tableHead('League'));
-  const rows = ColaLogic.leagueTotals(mode, state.results, state.offline || [], state.league, BANKROLL_USD);
+  const rows = ColaLogic.leagueTotals(mode, state.results, seasonOffline(), state.league, BANKROLL_USD);
   if (!rows.length) lg.appendChild(el('p', 'empty', 'No results yet.'));
   rows.forEach(([k, a]) => lg.appendChild(leagueRow(k, a)));
   // A league with nothing to show still gets a dim line: NCAAF and NFL.
@@ -801,12 +816,13 @@ function leaguePanel(mode) {
   return lg;
 }
 
-// Results (#182): league chips, mode chips and one tile set (PO Dec 30), By league (All only), By bet type. No money gate or model versions here.
+// Results (#182): league chips, season buttons, mode chips (current season only) and one tile set (PO Dec 30), By league (All only), By bet type. No money gate or model versions here.
 function renderResults(s) {
   s.appendChild(leagueChips());
-  if (hasOffline()) s.appendChild(modeChips());   // without offline bets there is only Live
+  s.appendChild(seasonChips());
+  if (!pastOn() && hasOffline()) s.appendChild(modeChips());   // without offline bets there is only Live
   const st = el('div', 'stack');
-  const mode = hasOffline() ? state.mode : 'live';
+  const mode = pastOn() ? 'offline' : hasOffline() ? state.mode : 'live';
   st.append(...modeTiles(mode));
   if (ColaLogic.byLeagueShown(state.league)) st.appendChild(leaguePanel(mode));
   st.appendChild(betTypePanel(mode));
