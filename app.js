@@ -152,7 +152,6 @@ let timer = null, refreshTimer = null, refreshing = null;
 // Portrait only: manifest "orientation" covers the installed app; the runtime lock covers the rest (Android Chrome
 // accepts it in standalone/fullscreen; a rejection in a plain tab is ignored).
 try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('portrait').catch(() => {}); } catch (e) { /* unsupported */ }
-const LEAGUES = ['nba', 'ncaab', 'nfl', 'ncaaf'];
 // WNBA is on hold (PO Dec 30): its rows are dropped as data arrives, so no chip, row or status shows it.
 const active = (rows) => rows.filter((r) => r.league !== 'wnba');
 const isFootball = (lg) => lg === 'nfl' || lg === 'ncaaf';
@@ -180,7 +179,7 @@ async function load() {
     (state.injuries[r.bet_id] = state.injuries[r.bet_id] || []).push(r);
   }
   state.results = active(res.data);
-  state.fresh = active(fresh.data);
+  state.fresh = ColaLogic.inLeagueOrder(active(fresh.data)); // Data status and Out of season list
 }
 
 // Games data: loaded after the first screen is drawn, so a slow games view never holds back the bets.
@@ -338,8 +337,8 @@ function appHeader() {
 
 function leagueChips() {
   const n = el('nav', 'chips'); n.setAttribute('aria-label', 'Leagues');
-  const extra = [...new Set(state.bets.map((b) => b.league))].filter((x) => !LEAGUES.includes(x));
-  for (const lg of ['all', 'nfl', 'ncaaf', ...LEAGUES.filter((x) => !isFootball(x)), ...extra]) {   // All, NFL (PO Dec 18), NCAAF (PO Dec 30)
+  const extra = [...new Set(state.bets.map((b) => b.league))].filter((x) => !ColaLogic.LEAGUE_ORDER.includes(x));
+  for (const lg of ['all', ...ColaLogic.LEAGUE_ORDER, ...extra]) {
     const b = el('button', 'chip' + (state.league === lg ? ' on' : ''));
     if (lg !== 'all') b.appendChild(icon(isFootball(lg) ? 'football' : 'basketball', 16));
     b.appendChild(el('span', null, lg === 'all' ? 'All' : lg.toUpperCase()));
@@ -698,10 +697,11 @@ const statLine = (a) => a.settled + ' bet' + (a.settled === 1 ? '' : 's') + ' ·
 function leagueRow(lg, a) {
   const row = el('div', 'lrow');
   const r1 = el('div', 'r1 r3');
-  r1.append(el('span', '', lg.toUpperCase()), el('span', sign(a.profitUsd), usdSigned(a.profitUsd)), el('span', sign(a.yield || 0), yieldText(a.yield)));
+  const none = !a.settled && !a.pending;
+  r1.append(el('span', '', lg.toUpperCase()), el('span', none ? '' : sign(a.profitUsd), none ? '-' : usdSigned(a.profitUsd)), el('span', none ? '' : sign(a.yield || 0), none ? '-' : yieldText(a.yield)));
   row.appendChild(r1);
   const pushes = Math.max(0, a.settled - a.wins - a.losses); // view pushes also count voids; settled excludes them
-  row.appendChild(el('div', 'r2', statLine(Object.assign({}, a, { pushes })) + (a.pending ? ' · ' + a.pending + ' pending' : '')));
+  row.appendChild(el('div', 'r2', none ? 'No bets yet' : statLine(Object.assign({}, a, { pushes })) + (a.pending ? ' · ' + a.pending + ' pending' : '')));
   return row;
 }
 function tableHead(first) {
@@ -806,13 +806,7 @@ function leaguePanel(mode) {
   lg.appendChild(el('h2', '', 'By league'));
   lg.appendChild(tableHead('League'));
   const rows = ColaLogic.leagueTotals(mode, state.results, seasonOffline(), state.league, BANKROLL_USD);
-  if (!rows.length) lg.appendChild(el('p', 'empty', 'No results yet.'));
   rows.forEach(([k, a]) => lg.appendChild(leagueRow(k, a)));
-  // A league with nothing to show still gets a dim line: NCAAF and NFL.
-  for (const [name, txt] of [['ncaaf', 'No bets yet'], ['nfl', 'planned']]) {
-    if (rows.some(([k]) => k === name)) continue;
-    const d = el('div', 'lrow dim'); const o = el('div', 'r1 r3'); o.append(el('span', '', name.toUpperCase()), el('span', '', mode === 'live' ? txt : 'No bets yet'), el('span')); d.appendChild(o); lg.appendChild(d);
-  }
   return lg;
 }
 

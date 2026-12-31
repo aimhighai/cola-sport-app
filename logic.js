@@ -90,10 +90,14 @@ var ColaLogic = (function () {
   // moneyline by favorite (price below 0) or underdog (price +100 or more). Settled = win, loss, push (void excluded),
   // as the tiles (#177). Profit $ = staked_units x (bankroll / 100); staked $ = stake_frac x bankroll; yield = profit / staked.
   // Fixed rows per group so an empty one shows "No bets yet"; over/under NCAAB only when it has bets; other leagues with bets are added.
+  // The one league order for the whole app: buttons, lists and rows (PO Dec 31). A league not listed goes last.
+  const LEAGUE_ORDER = ['nfl', 'ncaaf', 'nba', 'ncaab'];
+  const leagueRank = (lg) => { const i = LEAGUE_ORDER.indexOf(lg); return i < 0 ? LEAGUE_ORDER.length : i; };
+  const inLeagueOrder = (rows) => rows.slice().sort((a, b) => leagueRank(a.league) - leagueRank(b.league));
   const BET_TYPES = [
-    { market: 'spread', name: 'Spreads', leagues: ['nba', 'ncaab', 'nfl', 'ncaaf'], optional: [] },
-    { market: 'moneyline', name: 'Moneyline', leagues: ['nba', 'ncaab', 'nfl', 'ncaaf'], optional: [], favDog: true },
-    { market: 'total', name: 'Over/under', leagues: ['nfl', 'ncaaf', 'nba', 'ncaab'], optional: ['ncaab'] },
+    { market: 'spread', name: 'Spreads', leagues: LEAGUE_ORDER, optional: [] },
+    { market: 'moneyline', name: 'Moneyline', leagues: LEAGUE_ORDER, optional: [], favDog: true },
+    { market: 'total', name: 'Over/under', leagues: LEAGUE_ORDER, optional: ['ncaab'] },
   ];
   const SETTLED = ['win', 'loss', 'push'];
   function tally() { return { settled: 0, wins: 0, losses: 0, pushes: 0, profitUsd: 0, stakedUsd: 0 }; }
@@ -172,11 +176,12 @@ var ColaLogic = (function () {
     const rows = mode === 'offline' ? offline : mode === 'combined' ? live.concat(offline) : live;
     return rows.filter(inChip(league));
   }
-  // By league rows as [league, totals]. Live totals come from app_results (DraftKings), as the tiles do.
+  // By league rows as [league, totals], every league in LEAGUE_ORDER even with nothing in it. Live totals come from app_results (DraftKings), as the tiles do.
   function leagueTotals(mode, results, offline, league, bankroll) {
     const dk = mode === 'offline' ? [] : results.filter((r) => r.scope === 'draftkings' && r.league !== 'all');
     const off = mode === 'live' ? [] : offline;
-    const names = [...new Set(dk.concat(off).filter(inChip(league)).map((x) => x.league))].sort();
+    const extra = [...new Set(dk.concat(off).map((x) => x.league))].filter((l) => !LEAGUE_ORDER.includes(l)).sort();
+    const names = LEAGUE_ORDER.concat(extra).filter((lg) => league === 'all' || lg === league);
     return names.map((lg) => {
       const live = agg(dk.filter(inChip(lg)));
       if (mode === 'live') return [lg, live];
@@ -367,5 +372,5 @@ var ColaLogic = (function () {
     }
     return out.length ? out : null;
   }
-  return { favKey, betFavKey, parseFavorites, toggleFavorite, favoriteBets, rowModels, modelTotals, modelNames, modelFilter, winPct, offlineBets, pastBets, PAST_SEASON, offlineTotals, seasonTotals, modeBets, leagueTotals, byLeagueShown, typeBlocks, modelName, ncaafRatingLines, allRows, recordText, noForecastReason, nflVenueInfo, nflWeatherLines, nflInjuryLines, nflStarterLines, withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, settledBets, wonLost, awaiting, agg, totalOf, byVersion, byBetType, MIN_GRADED, GRACE_MIN };
+  return { favKey, betFavKey, parseFavorites, toggleFavorite, favoriteBets, rowModels, modelTotals, modelNames, modelFilter, winPct, offlineBets, pastBets, PAST_SEASON, LEAGUE_ORDER, inLeagueOrder, offlineTotals, seasonTotals, modeBets, leagueTotals, byLeagueShown, typeBlocks, modelName, ncaafRatingLines, allRows, recordText, noForecastReason, nflVenueInfo, nflWeatherLines, nflInjuryLines, nflStarterLines, withNamedPlayers, injuryEffects, injuryLines, injuryCountText, towardText, oddsProblem, ptDay, betDay, settledBets, wonLost, awaiting, agg, totalOf, byVersion, byBetType, MIN_GRADED, GRACE_MIN };
 })();
