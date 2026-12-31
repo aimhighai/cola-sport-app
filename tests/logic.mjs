@@ -354,7 +354,7 @@ t('app: offline rows paged, never in live state, not on Settled', () => {
 t('app: Results shows one tile set by mode, Live by default, no stacked sections (PO Dec 30)', () => {
   assert.match(app, /mode: 'live'/);
   assert.match(app, /\['live', 'Live'\], \['offline', 'Offline'\], \['combined', 'Combined 2026'\]/);
-  assert.match(app, /const mode = hasOffline\(\) \? state\.mode : 'live';\s+st\.append\(\.\.\.modeTiles\(mode\)\)/);
+  assert.match(app, /const mode = pastOn\(\) \? 'offline' : hasOffline\(\) \? state\.mode : 'live';\s+st\.append\(\.\.\.modeTiles\(mode\)\)/);
   assert.ok(!/offlineSection|Season \(offline/.test(app));
 });
 // PO Dec 30: the breakdowns under the tiles follow the mode and the league chip
@@ -466,5 +466,32 @@ t('app: favorites stay on the phone, filter Today and Settled; model chips only 
   assert.match(app, /b\.disabled = !state\.favs\.length/);
   assert.match(app, /const models = state\.league === 'all' \? \[\]/);
   assert.match(app, /model: 'all'/);
+});
+// PO Dec 31: season 2025 button on Results
+const sr = [ob(1, 'nfl', 2025, 'win', 0.9, { market: 'spread', model_label: 'NFL1.0', tip_utc: '2025-09-07T17:00:00Z' }),
+  ob(2, 'nfl', 2025, 'loss', -1, { market: 'total', model_label: 'NFL1.0', tip_utc: '2025-09-07T17:00:00Z' }),
+  ob(3, 'nfl', 2026, 'loss', -1, { market: 'spread', model_label: 'NFL1.0', tip_utc: '2026-09-13T17:00:00Z' }),
+  ob(4, 'ncaab', 2027, 'win', 0.9)];
+t('season 2025: its own list, never in the current season; current season unchanged by it', () => {
+  assert.equal(L.PAST_SEASON, 2025);
+  assert.equal(JSON.stringify(Array.from(L.pastBets(sr), (x) => x.offline_bet_id)), '[1,2]');
+  assert.equal(JSON.stringify(Array.from(L.offlineBets(sr), (x) => x.offline_bet_id)), '[3,4]');
+  assert.equal(L.offlineBets(sr.slice(0, 2)).length, 0); // a league with 2025 rows only adds nothing to the current season
+  const p = L.pastBets(sr)[0];
+  assert.deepEqual([p.is_draftkings, p.bet_kind], [true, 'game_line']);
+});
+t('season 2025: model and favorites keys and the league chip work on its rows', () => {
+  const past = L.pastBets(sr);
+  assert.equal(JSON.stringify(Array.from(L.favoriteBets(L.modelFilter(past, 'NFL1.0'), ['NFL1.0|spread']), (x) => x.offline_bet_id)), '[1]');
+  assert.equal(L.modeBets('offline', [], past, 'nba').length, 0);
+  const a = L.offlineTotals(past, 10000);
+  assert.deepEqual([a.settled, a.wins, a.losses, Math.round(a.profitUsd)], [2, 1, 1, -10]);
+});
+t('app: season buttons on Results only; no rows gives an empty state', () => {
+  assert.match(app, /season: 'current'/);
+  assert.equal(app.match(/s\.appendChild\(seasonChips\(\)\);/g).length, 1);
+  assert.ok(!/season|past/i.test(/function renderBets[\s\S]*?\r?\n}\r?\n/.exec(app)[0]));
+  assert.equal(L.pastBets([]).length, 0);
+  assert.equal(L.offlineTotals([], 10000).settled, 0);
 });
 console.log(`PASS ${n} checks`);
