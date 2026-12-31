@@ -526,4 +526,12 @@ t('year buttons mean the season start year, every league (PO Dec 31)', () => {
     assert.equal(L.offlineBets(rows.slice(0, 2)).length, 0, lg); // older seasons never fill the current view
   }
 });
+t('league buttons use one grid class on every tab (PO Dec 31)', () => {
+  assert.match(app, /el\('nav', 'chips rgrid'\); n\.setAttribute\('aria-label', 'Leagues'\)/);
+  assert.equal(app.match(/s\.appendChild\(leagueChips\(\)\);/g).length, 4); // Today, Games, Settled, Results
+});
+t('data status has no betting-live wording; a pause still shows (PO Dec 31)', () => {
+  assert.ok(!/betting live/i.test(app));
+  assert.match(app, /f\.bet_selection !== 'live' \? ' - betting paused: no recent bet run'/);
+});
 console.log(`PASS ${n} checks`);
