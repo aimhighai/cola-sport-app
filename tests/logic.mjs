@@ -332,7 +332,7 @@ t('ncaaf per-team values', () => assert.deepEqual(nr({ home_elo: 1601.4, away_el
 t('ncaaf nothing stored: null', () => assert.equal(L.ncaafRatingLines({ live: true }, 'a', 'b'), null));
 // PO Dec 30: offline bets
 const ob = (id, league, season, result, units, o = {}) => ({ offline_bet_id: id, league, season, result, staked_units: units, stake_frac: 0.01, mu_margin: 3, mu_total: 44, forecast_source: 'stored', ...o });
-t('offlineBets: newest season per league, no forecast-source marker', () => {
+t('offlineBets: current season only, no forecast-source marker', () => {
   const r = L.offlineBets([ob(1, 'nba', 2026, 'win', 1), ob(2, 'nba', 2027, 'loss', -1), ob(3, 'nfl', 2026, 'win', 0.9, { forecast_source: 'recomputed' })]);
   assert.equal(JSON.stringify(r.map((x) => [x.offline_bet_id, 'recalculated' in x])), JSON.stringify([[2, false], [3, false]]));
 });
@@ -513,5 +513,17 @@ t('one league order app-wide: data status rows sorted, no second list in app.js 
   assert.equal(rows[0].league, 'wta'); // input left as it was
   assert.match(app, /state\.fresh = ColaLogic\.inLeagueOrder\(/);
   assert.ok(!/const LEAGUES|'(nba|nfl|ncaaf|ncaab)', '(nba|nfl|ncaaf|ncaab)', '/.test(app));
+});
+t('year buttons mean the season start year, every league (PO Dec 31)', () => {
+  // stored season of 2025-26 and of 2026-27
+  const stored = { nfl: [2025, 2026], ncaaf: [2025, 2026], nba: [2026, 2027], ncaab: [2026, 2027] };
+  assert.deepEqual(Object.keys(stored), Array.from(L.LEAGUE_ORDER));
+  for (const [lg, [s25, s26]] of Object.entries(stored)) {
+    const rows = [ob(1, lg, s25 - 1, 'win', 1), ob(2, lg, s25, 'win', 1), ob(3, lg, s26, 'win', 1)];
+    assert.deepEqual([L.startYear(rows[1]), L.startYear(rows[2])], [2025, 2026], lg);
+    assert.equal(JSON.stringify(Array.from(L.pastBets(rows), (x) => x.offline_bet_id)), '[2]', lg);
+    assert.equal(JSON.stringify(Array.from(L.offlineBets(rows), (x) => x.offline_bet_id)), '[3]', lg);
+    assert.equal(L.offlineBets(rows.slice(0, 2)).length, 0, lg); // older seasons never fill the current view
+  }
 });
 console.log(`PASS ${n} checks`);
